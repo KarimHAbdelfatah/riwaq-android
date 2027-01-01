@@ -494,14 +494,14 @@ private fun Header(details: AniListMediaViewModel.Details) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(340.dp)
+            .height(300.dp)
             .background(Color(0xFF8F1420)),
     ) {
-        MovingBanner(item.banner ?: item.cover)
+        MovingBanner(item.banner ?: item.cover, blurred = item.banner == null)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(0f to Color(0x33000000), 0.55f to Color(0x99000000), 1f to Color(0xF2000000))),
+                .background(Brush.verticalGradient(0f to Color(0x66000000), 0.4f to Color(0x99000000), 1f to Color(0xF2000000))),
         )
         Row(
             modifier = Modifier

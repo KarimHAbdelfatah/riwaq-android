@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -40,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import kotlinx.coroutines.delay
@@ -236,46 +238,65 @@ private fun Hero(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(360.dp)
+            .height(270.dp)
             .background(Color(0xFF8F1420))
             .clickable(onClick = onClick),
     ) {
-        MovingBanner(item.banner ?: item.cover)
+        MovingBanner(item.banner ?: item.cover, blurred = item.banner == null)
+        // Dark enough for white text, even on a white picture
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(0.2f to Color.Transparent, 1f to Color(0xE6000000))),
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0x66000000),
+                        0.4f to Color(0x99000000),
+                        1f to Color(0xF2000000),
+                    ),
+                ),
         )
-        Column(
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 20.dp, end = 20.dp, bottom = 40.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 38.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                text = item.title,
-                color = Color.White,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            MangaCover.Book(
+                data = item.cover,
+                modifier = Modifier.width(104.dp),
+                shape = MaterialTheme.shapes.medium,
             )
-            if (item.progress != null) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = progressText(item),
+                    text = item.title,
                     color = Color.White,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-            if (item.progress != null && item.total != null && item.total > 0) {
-                val fraction = (item.progress.toFloat() / item.total).coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier
-                        .padding(top = 10.dp)
-                        .fillMaxWidth(),
-                    color = Color(0xFFFF5A5F),
-                    trackColor = Color(0x55FFFFFF),
-                )
+                if (item.progress != null) {
+                    Text(
+                        text = progressText(item),
+                        modifier = Modifier.padding(top = 4.dp),
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (item.progress != null && item.total != null && item.total > 0) {
+                    val fraction = (item.progress.toFloat() / item.total).coerceIn(0f, 1f)
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier
+                            .padding(top = 10.dp)
+                            .fillMaxWidth(),
+                        color = Color(0xFFFF5A5F),
+                        trackColor = Color(0x55FFFFFF),
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
+                    )
+                }
             }
         }
     }

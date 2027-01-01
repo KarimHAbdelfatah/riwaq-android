@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -163,9 +164,9 @@ internal fun LazyListScope.shelf(
     }
 }
 
-/** Banner that slowly zooms in and out. */
+/** Banner that slowly zooms in and out. A cover used in place of a banner is small, so it should be [blurred]. */
 @Composable
-internal fun MovingBanner(image: String?, modifier: Modifier = Modifier) {
+internal fun MovingBanner(image: String?, modifier: Modifier = Modifier, blurred: Boolean = false) {
     val transition = rememberInfiniteTransition(label = "banner")
     val scale by transition.animateFloat(
         initialValue = 1f,
@@ -182,7 +183,8 @@ internal fun MovingBanner(image: String?, modifier: Modifier = Modifier) {
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-            },
+            }
+            .then(if (blurred) Modifier.blur(18.dp) else Modifier),
         contentScale = ContentScale.Crop,
     )
 }
