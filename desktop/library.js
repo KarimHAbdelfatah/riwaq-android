@@ -4,7 +4,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 
 const TYPES = {
-  manga: /\.(cbz|zip)$/i,
+  manga: /\.(cbz|zip|cbr|rar|pdf)$/i,
   anime: /\.(mkv|mp4|webm|m4v|mov)$/i,
 }
 const IMAGE = /\.(jpe?g|png|webp|gif|avif)$/i
@@ -70,7 +70,7 @@ async function scan(kind, root) {
           key: relative,
           name: label(kind, info, stem),
           number: info.number,
-          type: kind === 'anime' ? 'video' : 'zip',
+          type: kind === 'anime' ? 'video' : /\.pdf$/i.test(entry.name) ? 'pdf' : /r$/i.test(entry.name) ? 'rar' : 'zip',
           subtitles: subtitles.filter((s) => s.name.startsWith(stem)).map((s) => path.posix.join(path.posix.dirname(relative), s.name)),
         })
       } else if (entry.isDirectory() && depth < 3) {

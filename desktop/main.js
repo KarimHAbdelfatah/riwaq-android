@@ -4,7 +4,9 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { Readable } = require('node:stream')
+const { Worker } = require('node:worker_threads')
 const library = require('./library')
+const suwayomi = require('./suwayomi')
 
 const CLIENT_ID = '62553' // AniList app whose redirect URL is riwaq://anilist-auth
 const SMOKE = process.argv.includes('--smoke')
@@ -12,11 +14,12 @@ const ORIGIN = 'app://riwaq'
 const KINDS = ['manga', 'anime']
 const SAVED_KEYS = ['settings', 'links', 'progress', 'pending', 'alerts']
 const MIME = {
-  html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', woff2: 'font/woff2',
+  html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', wasm: 'application/wasm', woff2: 'font/woff2',
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
   mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska', cbz: 'application/zip', zip: 'application/zip',
 }
-const CSP = "default-src 'self'; img-src 'self' https: blob: data:; media-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; " +
+// WebAssembly is for pictures inside PDF files
+const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' https: blob: data:; media-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; " +
   'frame-src https://www.youtube.com; object-src \'none\'; base-uri \'none\'; form-action \'none\''
 
 if (SMOKE) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'riwaq-smoke-')))
@@ -98,6 +101,10 @@ async function serve(request) {
   if (parts[0] === 'files' && KINDS.includes(parts[1])) {
     const root = store.folders?.[parts[1]]
     if (root) file = await library.resolveInside(root, parts.slice(2).join('/'))
+  } else if (parts[0] === 'server') {
+    return servePicture(url.pathname.slice('/server'.length) + url.search)
+  } else if (parts[0] === 'pdfjs') {
+    file = await library.resolveInside(path.dirname(require.resolve('pdfjs-dist/package.json')), parts.slice(1).join('/'))
   } else if (url.pathname === '/jszip.js') {
     file = require.resolve('jszip/dist/jszip.min.js')
   } else if (url.pathname === '/archivo.woff2') {
@@ -119,6 +126,54 @@ async function serve(request) {
   if (range) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${stat.size}`
   const body = stat.size ? Readable.toWeb(fs.createReadStream(file, range ?? {})) : null
   return new Response(body, { status: range ? 206 : 200, headers })
+}
+
+/* Suwayomi */
+function server(settings) {
+  const s = settings ?? store.server
+  if (!s) throw new Error('Connect to Suwayomi first.')
+  let pass = s.pass
+  if (!settings && pass) try { pass = safeStorage.decryptString(Buffer.from(pass, 'base64')) } catch { pass = '' }
+  return suwayomi.createClient({ ...s, pass }, (url, options) => net.fetch(url, options))
+}
+async function servePicture(picturePath) {
+  const response = store.server && await server().picture(picturePath)?.catch(() => null)
+  const type = response?.headers.get('Content-Type') ?? ''
+  if (!response?.ok || !/^image\/(?!svg)/i.test(type)) return new Response(null, { status: 404 })
+  return new Response(response.body, { headers: { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=3600' } })
+}
+/** Errors from a call reach the window as text, without the technical prefix that Electron adds. */
+const answer = (action) => async (...args) => {
+  try { return { data: await action(...args) } } catch (error) { return { error: error.message } }
+}
+
+/* CBR files and backups */
+const unrar = (file) => new Promise((resolve, reject) => {
+  const worker = new Worker(path.join(__dirname, 'unrar-worker.js'), { workerData: file })
+  worker.once('message', resolve)
+  worker.once('error', reject)
+  worker.once('exit', () => reject(new Error('This file could not be opened.')))
+})
+const BACKUP_KEYS = ['settings', 'links', 'progress']
+const BACKUP_TYPE = [{ name: 'Riwaq backup', extensions: ['json'] }]
+async function exportBackup() {
+  const { canceled, filePath } = await dialog.showSaveDialog(window, { defaultPath: `riwaq-backup-${new Date().toISOString().slice(0, 10)}.json`, filters: BACKUP_TYPE })
+  if (canceled) return false
+  const { me, ...settings } = store.settings ?? {}
+  await fs.promises.writeFile(filePath, JSON.stringify({ app: 'riwaq', backup: 1, settings, links: store.links ?? {}, progress: store.progress ?? {} }))
+  return true
+}
+async function importBackup() {
+  const { canceled, filePaths } = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: BACKUP_TYPE })
+  if (canceled) return false
+  const backup = JSON.parse(await fs.promises.readFile(filePaths[0], 'utf8').catch(() => 'null').then((text) => text.trim() || 'null'))
+  const plain = (v) => v && typeof v === 'object' && !Array.isArray(v)
+  if (backup?.app !== 'riwaq' || backup.backup !== 1 || !BACKUP_KEYS.every((key) => plain(backup[key]))) throw new Error('This is not a Riwaq backup.')
+  const me = store.settings?.me
+  for (const key of BACKUP_KEYS) store[key] = backup[key]
+  if (me) store.settings.me = me
+  writeStore()
+  return true
 }
 
 const openUrl = (url) => { if (/^https?:\/\//i.test(String(url))) return shell.openExternal(String(url)) }
@@ -155,6 +210,7 @@ const handle = (channel, action) => ipcMain.handle(channel, (event, ...args) => 
 handle('load', () => ({
   ...Object.fromEntries(SAVED_KEYS.map((key) => [key, store[key] ?? {}])),
   folders: store.folders ?? {}, loggedIn: !!token(), version: app.getVersion(),
+  server: store.server ? { url: store.server.url, user: store.server.user } : null,
 }))
 handle('save', (key, value) => {
   if (!SAVED_KEYS.includes(key) || typeof value !== 'object') return
@@ -185,6 +241,23 @@ handle('openFile', async (key) => {
   const file = store.folders?.anime && await library.resolveInside(store.folders.anime, String(key))
   if (file && /\.(mkv|mp4|webm|m4v|mov)$/i.test(file)) await shell.openPath(file)
 })
+handle('unrar', answer(async (key) => {
+  const file = store.folders?.manga && await library.resolveInside(store.folders.manga, String(key))
+  if (!file || !/\.(cbr|rar|cbz|zip)$/i.test(file)) throw new Error('This file could not be opened.')
+  return unrar(file)
+}))
+handle('exportBackup', answer(exportBackup))
+handle('importBackup', answer(() => importBackup().catch((error) => { throw error instanceof SyntaxError ? new Error('This is not a Riwaq backup.') : error })))
+handle('connect', answer(async (address, user, pass) => {
+  const url = suwayomi.cleanAddress(address)
+  if (!url) throw new Error('This is not a valid address.')
+  const version = await server({ url, user: String(user ?? ''), pass: String(pass ?? '') }).check()
+  store.server = { url, user: String(user ?? ''), pass: pass ? safeStorage.encryptString(String(pass)).toString('base64') : '' }
+  writeStore()
+  return { url, user: store.server.user, version }
+}))
+handle('disconnect', () => { delete store.server; writeStore() })
+for (const name of ['library', 'series', 'refresh', 'pages', 'save']) handle(`server:${name}`, answer((...args) => server()[name](...args)))
 handle('openUrl', (url) => openUrl(url))
 handle('fullscreen', (on) => window.setFullScreen(!!on))
 handle('installUpdate', () => require('electron-updater').autoUpdater.quitAndInstall())
@@ -212,25 +285,6 @@ function createWindow() {
   return window.loadURL(ORIGIN + '/')
 }
 
-async function smoke() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'riwaq-files-'))
-  fs.mkdirSync(path.join(root, 'Sample Show'))
-  fs.writeFileSync(path.join(root, 'Sample Show', 'Sample Show - 02.mp4'), '0123456789')
-  store.folders = { anime: root }
-  const result = await window.webContents.executeJavaScript(`(async () => {
-    const wait = (test) => new Promise((ok, no) => { const end = Date.now() + 15000; const look = () => test() ? ok() : Date.now() > end ? no(new Error('timeout')) : setTimeout(look, 100); look() })
-    await wait(() => document.querySelectorAll('#nav a').length > 5)
-    const series = await riwaq.scan('anime')
-    const part = await fetch('/files/anime/' + series[0].items[0].key.split('/').map(encodeURIComponent).join('/'), { headers: { Range: 'bytes=2-4' } })
-    const outside = await fetch('/files/anime/..%2f..%2fanything')
-    return { series: series[0].name, number: series[0].items[0].number, status: part.status, part: await part.text(), outside: outside.status, zip: typeof JSZip, node: typeof require, font: (await document.fonts.load('16px Archivo')).length }
-  })()`)
-  console.log('SMOKE', JSON.stringify(result))
-  const good = result.series === 'Sample Show' && result.number === 2 && result.status === 206 && result.part === '234' && result.outside === 404 &&
-    result.zip === 'function' && result.node === 'undefined' && result.font === 1
-  app.exit(good ? 0 : 1)
-}
-
 app.on('second-instance', (_event, argv) => {
   focusWindow()
   const link = argv.find((a) => a.startsWith('riwaq://'))
@@ -251,7 +305,7 @@ app.whenReady().then(async () => {
   })
   try {
     await createWindow()
-    if (SMOKE) return await smoke()
+    if (SMOKE) return app.exit(await require('./smoke')(window, store) ? 0 : 1)
   } catch (error) {
     console.error(error)
     if (SMOKE) return app.exit(1)

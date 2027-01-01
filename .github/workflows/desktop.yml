@@ -33,6 +33,8 @@ jobs:
 
       - name: Start the finished app and check it
         timeout-minutes: 3
+        env:
+          RIWAQ_FIXTURES: test/fixtures.json
         run: |
           ./dist/win-unpacked/Riwaq.exe --smoke | tee smoke.txt
           test "${PIPESTATUS[0]}" = 0
@@ -57,3 +59,27 @@ jobs:
           # latest.yml goes last, because it tells installed apps about the new file
           gh release upload desktop dist/Riwaq-Setup.exe dist/Riwaq-Setup.exe.blockmap --clobber
           gh release upload desktop dist/latest.yml --clobber
+
+  # Talks to a real Suwayomi server. It does not hold back a release, because the download is not ours.
+  suwayomi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: v2.4.2373
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          curl -fsSL -o /tmp/suwayomi.jar "https://github.com/Suwayomi/Suwayomi-Server/releases/download/$VERSION/Suwayomi-Server-$VERSION.jar"
+          java="$JAVA_HOME_25_X64"; [ -n "$java" ] || java="$JAVA_HOME_21_X64"
+          mkdir -p "/tmp/data/local/Sample Story"
+          node -e '
+            const fs = require("fs"), zlib = require("zlib")
+            const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(d.length); c.writeUInt32BE(zlib.crc32(b)); return Buffer.concat([n, b, c]) }
+            const size = Buffer.from([0, 0, 0, 8, 0, 0, 0, 8, 8, 2, 0, 0, 0])
+            const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", size), chunk("IDAT", zlib.deflateSync(Buffer.alloc(8 * 25, 90))), chunk("IEND", Buffer.alloc(0))])
+            for (const c of [1, 2]) for (const p of [1, 2]) { const d = `/tmp/data/local/Sample Story/Chapter ${c}`; fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(`${d}/${p}.png`, png) }'
+          P=-Dsuwayomi.tachidesk.config.server
+          "$java/bin/java" $P.rootDir=/tmp/data $P.initialOpenInBrowserEnabled=false $P.systemTrayEnabled=false -jar /tmp/suwayomi.jar > /tmp/server.txt 2>&1 &
+          node test/real-server.js || { tail -60 /tmp/server.txt; exit 1; }
