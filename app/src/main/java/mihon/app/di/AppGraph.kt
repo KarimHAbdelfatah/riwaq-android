@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.App
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.data.anime.AnimeLibrary
+import eu.kanade.tachiyomi.data.islam.IslamStore
 import eu.kanade.tachiyomi.data.quran.QuranStore
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateWorker
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreWorker
@@ -109,6 +110,7 @@ interface AppGraph : ViewModelGraph {
     val trackerManager: TrackerManager
     val animeLibrary: AnimeLibrary
     val quranStore: QuranStore
+    val islamStore: IslamStore
     val extensionManager: ExtensionManager
     val chapterCache: ChapterCache
     val coverCache: CoverCache

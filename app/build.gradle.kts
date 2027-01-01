@@ -37,8 +37,8 @@ android {
     defaultConfig {
         applicationId = "app.riwaq"
 
-        versionCode = 9
-        versionName = "0.7.0"
+        versionCode = 10
+        versionName = "0.8.0"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
@@ -256,6 +256,9 @@ dependencies {
 
     implementation(libs.bundles.androidx.lifecycle)
     implementation(libs.bundles.androidx.navigation3)
+
+    // Prayer times
+    implementation(libs.adhan)
 
     // Video player
     implementation(libs.androidx.media3.exoplayer)
