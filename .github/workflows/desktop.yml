@@ -60,9 +60,9 @@ jobs:
           gh release upload desktop dist/Riwaq-Setup.exe dist/Riwaq-Setup.exe.blockmap --clobber
           gh release upload desktop dist/latest.yml --clobber
 
-  # Talks to a real Suwayomi server. It does not hold back a release, because the download is not ours.
+  # Starts a real Suwayomi the way the app does. It does not hold back a release, because the download is not ours.
   suwayomi:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 15
     env:
       VERSION: v2.4.2373
@@ -71,15 +71,12 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          curl -fsSL -o /tmp/suwayomi.jar "https://github.com/Suwayomi/Suwayomi-Server/releases/download/$VERSION/Suwayomi-Server-$VERSION.jar"
-          java="$JAVA_HOME_25_X64"; [ -n "$java" ] || java="$JAVA_HOME_21_X64"
-          mkdir -p "/tmp/data/local/Sample Story"
+          name="Suwayomi-Server-$VERSION-windows-x64"
+          curl -fsSL -o "$RUNNER_TEMP/s.zip" "https://github.com/Suwayomi/Suwayomi-Server/releases/download/$VERSION/$name.zip"
+          cd "$RUNNER_TEMP" && 7z x -y s.zip > /dev/null && cd - > /dev/null
+          export DATA="$(cygpath -w "$RUNNER_TEMP/data")"
           node -e '
-            const fs = require("fs"), zlib = require("zlib")
-            const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(d.length); c.writeUInt32BE(zlib.crc32(b)); return Buffer.concat([n, b, c]) }
-            const size = Buffer.from([0, 0, 0, 8, 0, 0, 0, 8, 8, 2, 0, 0, 0])
-            const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", size), chunk("IDAT", zlib.deflateSync(Buffer.alloc(8 * 25, 90))), chunk("IEND", Buffer.alloc(0))])
-            for (const c of [1, 2]) for (const p of [1, 2]) { const d = `/tmp/data/local/Sample Story/Chapter ${c}`; fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(`${d}/${p}.png`, png) }'
-          P=-Dsuwayomi.tachidesk.config.server
-          "$java/bin/java" $P.rootDir=/tmp/data $P.initialOpenInBrowserEnabled=false $P.systemTrayEnabled=false -jar /tmp/suwayomi.jar > /tmp/server.txt 2>&1 &
-          node test/real-server.js || { tail -60 /tmp/server.txt; exit 1; }
+            const fs = require("fs"), path = require("path")
+            const png = Buffer.from(require("./test/fixtures.json").png, "base64")
+            for (const c of [1, 2]) for (const p of [1, 2]) { const d = path.join(process.env.DATA, "local", "Sample Story", "Chapter " + c); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, p + ".png"), png) }'
+          node test/real-server.js "$(cygpath -w "$RUNNER_TEMP/$name")" "$DATA"

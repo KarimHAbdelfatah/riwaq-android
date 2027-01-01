@@ -16,7 +16,8 @@ test('cleans addresses', () => {
 test('only lets pictures through', () => {
   assert.ok(isPicture('/api/v1/manga/1/thumbnail?fetchedAt=12'))
   assert.ok(isPicture('/api/v1/manga/1/chapter/2/page/0'))
-  for (const bad of ['/api/v1/backup/export/file', '/api/v1/manga/1/../../x', '/api/graphql', '@evil/x']) assert.ok(!isPicture(bad), bad)
+  assert.ok(isPicture('/api/v1/extension/icon/a.b.c_d'))
+  for (const bad of ['/api/v1/extension/icon/../x', '/api/v1/extension/icon/..', '/api/v1/backup/export/file', '/api/v1/manga/1/../../x', '/api/graphql', '@evil/x']) assert.ok(!isPicture(bad), bad)
 })
 test('explains what went wrong', async () => {
   const client = (fetch) => createClient({ url: 'http://x', user: 'a', pass: 'b' }, fetch)
@@ -32,4 +33,12 @@ test('opens CBR files', async () => {
   const pages = await new Promise((ok, no) => new Worker(path.join(__dirname, '../unrar-worker.js'), { workerData: file }).on('message', ok).on('error', no))
   assert.deepEqual(pages.map((p) => p.name), ['2.png', '10.png'])
   assert.equal(Buffer.from(pages[0].data).subarray(1, 4).toString(), 'PNG')
+})
+test('finds an installed Suwayomi', () => {
+  const engine = require('../engine')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'riwaq-')), folder = path.join(root, 'Suwayomi-Server')
+  assert.equal(engine.find({ ProgramFiles: root }), null)
+  for (const f of ['jre/bin/javaw.exe', 'bin/Suwayomi-Server.jar']) { fs.mkdirSync(path.dirname(path.join(folder, f)), { recursive: true }); fs.writeFileSync(path.join(folder, f), '') }
+  assert.equal(engine.find({ ProgramFiles: root }), folder)
+  assert.ok(engine.isLocal('http://127.0.0.1:4567') && !engine.isLocal('http://192.168.0.2:4567'))
 })

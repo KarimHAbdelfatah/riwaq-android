@@ -22,10 +22,10 @@ module.exports = async (window, store) => {
     location.hash = 'manga/Sample%20Story'
     const open = async (n) => { (await wait(() => $('[data-n="' + n + '"]'), 'list')).click(); const im = await wait(() => { const i = $('#pages img'); return i && i.naturalWidth && i }, 'page ' + n); const size = im.naturalWidth + 'x' + im.naturalHeight + ' ' + $('#pn').textContent; $('#x').click(); return size }
     const cbr = await open(0), pdf = await open(1)
-    const server = await riwaq.connect('127.0.0.1:1', '', ''), blocked = await fetch('/server/api/graphql')
-    return { series: series[0].name, number: series[0].items[0].number, status: part.status, part: await part.text(), outside: outside.status, cbr, pdf, server: server.error, blocked: blocked.status, node: typeof require, font: (await document.fonts.load('16px Archivo')).length }
+    const server = await riwaq.connect('127.0.0.1:1', '', ''), missing = await riwaq.startServer(), blocked = await fetch('/server/api/graphql')
+    return { series: series[0].name, number: series[0].items[0].number, status: part.status, part: await part.text(), outside: outside.status, cbr, pdf, server: server.error, missing: missing.error, blocked: blocked.status, node: typeof require, font: (await document.fonts.load('16px Archivo')).length }
   })()`)
   console.log('SMOKE', JSON.stringify(result))
   return result.series === 'Sample Show' && result.number === 2 && result.status === 206 && result.part === '234' && result.outside === 404 &&
-    result.cbr === '40x60 1 / 2' && result.pdf.endsWith('1 / 2') && /Could not reach/.test(result.server) && result.blocked === 404 && result.node === 'undefined' && result.font === 1
+    result.cbr === '40x60 1 / 2' && result.pdf.endsWith('1 / 2') && /Could not reach/.test(result.server) && result.missing === 'NOT_INSTALLED' && result.blocked === 404 && result.node === 'undefined' && result.font === 1
 }

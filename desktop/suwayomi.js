@@ -13,8 +13,8 @@ function cleanAddress(text) {
   }
 }
 
-/** Only covers and pages, so the window can not reach the rest of the server. */
-const isPicture = (path) => /^\/api\/v1\/manga\/\d+\/(thumbnail|chapter\/\d+\/page\/\d+)(\?[\w=&.%-]*)?$/.test(path)
+/** Only covers, pages and icons, so the window can not reach the rest of the server. */
+const isPicture = (path) => /^\/api\/v1\/(manga\/\d+\/(thumbnail|chapter\/\d+\/page\/\d+)|extension\/icon\/\w[\w.-]*)(\?[\w=&.%-]*)?$/.test(path)
 const local = (path) => (isPicture(path ?? '') ? `/server${path}` : null)
 
 function createClient({ url, user, pass }, fetch) {
@@ -30,7 +30,7 @@ function createClient({ url, user, pass }, fetch) {
         signal: AbortSignal.timeout(60_000), // a source can take a while to list its chapters
       })
     } catch {
-      throw new Error('Could not reach Suwayomi. Check that it is running and that the address is right.')
+      throw Object.assign(new Error('Could not reach Suwayomi. Check that it is running and that the address is right.'), { unreachable: true })
     }
     const body = response.status === 401 ? null : await response.json().catch(() => null)
     const message = body?.errors?.[0]?.message
@@ -42,9 +42,12 @@ function createClient({ url, user, pass }, fetch) {
     return body.data
   }
 
-  const MANGA = 'id title thumbnailUrl unreadCount'
+  const MANGA = 'id title thumbnailUrl unreadCount inLibrary'
+  const EXTENSION = 'pkgName name lang versionName iconUrl isNsfw isInstalled hasUpdate isObsolete'
   const CHAPTERS = 'chapters{nodes{id name chapterNumber sourceOrder isRead lastPageRead pageCount}}'
-  const manga = (m) => ({ id: m.id, name: m.title, cover: local(m.thumbnailUrl), unread: m.unreadCount })
+  const manga = (m) => ({ id: m.id, name: m.title, cover: local(m.thumbnailUrl), unread: m.unreadCount, saved: m.inLibrary })
+  const extension = (e) => ({ id: e.pkgName, name: e.name, lang: e.lang, version: e.versionName, icon: local(e.iconUrl), adult: e.isNsfw, installed: e.isInstalled, update: e.hasUpdate, old: e.isObsolete })
+  const repo = (r) => ({ name: r.name, url: r.indexUrl })
 
   return {
     // Reads the library, because that is what fails when a login is needed
@@ -53,9 +56,9 @@ function createClient({ url, user, pass }, fetch) {
     library: async () => (await ask(`{mangas(condition:{inLibrary:true}){nodes{${MANGA}}}}`)).mangas.nodes.map(manga),
 
     async series(id) {
-      const m = (await ask(`query($id:Int!){manga(id:$id){${MANGA} ${CHAPTERS} trackRecords{nodes{trackerId remoteId}}}}`, { id })).manga
+      const m = (await ask(`query($id:Int!){manga(id:$id){${MANGA} author description genre source{displayName} ${CHAPTERS} trackRecords{nodes{trackerId remoteId}}}}`, { id })).manga
       return {
-        ...manga(m),
+        ...manga(m), author: m.author, description: m.description, genres: m.genre, source: m.source?.displayName ?? null,
         // Tracker 2 is AniList
         anilist: Number(m.trackRecords.nodes.find((r) => r.trackerId === 2)?.remoteId) || null,
         items: m.chapters.nodes.sort((a, b) => a.sourceOrder - b.sourceOrder).map((c) => ({
@@ -65,7 +68,7 @@ function createClient({ url, user, pass }, fetch) {
       }
     },
 
-    refresh: async (id) => { await ask('mutation($id:Int!){fetchChapters(input:{mangaId:$id}){chapters{id}}}', { id }) },
+    refresh: async (id) => { await ask('mutation($id:Int!){fetchManga(input:{id:$id}){manga{id}} fetchChapters(input:{mangaId:$id}){chapters{id}}}', { id }) },
 
     pages: async (id) => (await ask('mutation($id:Int!){fetchChapterPages(input:{chapterId:$id}){pages}}', { id })).fetchChapterPages.pages.map(local).filter(Boolean),
 
@@ -74,6 +77,31 @@ function createClient({ url, user, pass }, fetch) {
     },
 
     markRead: async (ids) => { await ask('mutation($ids:[Int!]!){updateChapters(input:{ids:$ids,patch:{isRead:true}}){chapters{id}}}', { ids }) },
+
+    setLibrary: async (id, saved) => { await ask('mutation($id:Int!,$saved:Boolean!){updateManga(input:{id:$id,patch:{inLibrary:$saved}}){manga{id}}}', { id, saved: !!saved }) },
+
+    // Source 0 is the folder of Suwayomi itself. Riwaq has its own page for files.
+    sources: async () => (await ask('{sources{nodes{id name lang displayName iconUrl isNsfw supportsLatest}}}')).sources.nodes.filter((s) => s.id !== '0')
+      .map((s) => ({ id: s.id, name: s.name, lang: s.lang, title: s.displayName, icon: local(s.iconUrl), adult: s.isNsfw, latest: s.supportsLatest })),
+
+    async browse(source, type, page, query) {
+      const r = (await ask(`mutation($input:FetchSourceMangaInput!){fetchSourceManga(input:$input){hasNextPage mangas{${MANGA}}}}`, { input: { source: String(source), type, page, ...(type === 'SEARCH' && { query }) } })).fetchSourceManga
+      return { more: r.hasNextPage, manga: r.mangas.map(manga) }
+    },
+
+    extensions: async () => (await ask(`{extensions{nodes{${EXTENSION}}}}`)).extensions.nodes.map(extension),
+    fetchExtensions: async () => (await ask(`mutation{fetchExtensions(input:{}){extensions{${EXTENSION}}}}`)).fetchExtensions.extensions.map(extension),
+    changeExtension: async (id, action) => {
+      if (!['install', 'update', 'uninstall'].includes(action)) throw new Error('Unknown action.')
+      await ask('mutation($id:String!,$patch:UpdateExtensionPatchInput!){updateExtension(input:{id:$id,patch:$patch}){extension{pkgName}}}', { id, patch: { [action]: true } })
+    },
+
+    repos: async () => (await ask('{extensionStores{nodes{name indexUrl}}}')).extensionStores.nodes.map(repo),
+    addRepo: async (address) => {
+      if (!/^https:\/\/\S+$/i.test(address)) throw new Error('A repository address starts with https://')
+      return repo((await ask('mutation($url:String!){addExtensionStore(input:{indexUrl:$url}){extensionStore{name indexUrl}}}', { url: address })).addExtensionStore.extensionStore)
+    },
+    removeRepo: async (address) => { await ask('mutation($url:String!){removeExtensionStore(input:{indexUrl:$url}){extensionStore{name}}}', { url: address }) },
 
     picture: (path) => (isPicture(path) ? fetch(url + path, { headers, signal: AbortSignal.timeout(90_000) }) : null),
   }

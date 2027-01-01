@@ -1,15 +1,23 @@
 'use strict'
-// Checks Riwaq's connection against a real Suwayomi server with one local manga in it.
+// Starts the Suwayomi in the folder given, the way the app does, then checks it. Checks Riwaq's connection against a real Suwayomi server with one local manga in it.
 const assert = require('node:assert/strict')
 const { createClient } = require('../suwayomi')
 const url = 'http://127.0.0.1:4567'
-const ask = async (query) => { const r = await (await fetch(`${url}/api/graphql`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) })).json(); if (r.errors) throw new Error(JSON.stringify(r.errors)); return r.data }
+const engine = require('../engine')
+const [folder, rootDir] = process.argv.slice(2)
 ;(async () => {
+  await engine.start(folder, url, { rootDir })
   const client = createClient({ url }, fetch)
   let version
   for (let i = 0; !version; i++) try { version = await client.check() } catch (e) { if (i > 60) throw e; await new Promise((ok) => setTimeout(ok, 2000)) }
-  const found = (await ask('mutation{fetchSourceManga(input:{source:"0",type:POPULAR,page:1}){mangas{id title}}}')).fetchSourceManga.mangas[0]
-  await ask(`mutation{updateManga(input:{id:${found.id},patch:{inLibrary:true}}){manga{id}}}`)
+  const browse = await client.browse('0', 'POPULAR', 1)
+  const search = await client.browse('0', 'SEARCH', 1, 'sample')
+  const found = browse.manga[0]
+  await client.setLibrary(found.id, true)
+  assert.equal(search.manga[0].id, found.id)
+  assert.deepEqual([await client.sources(), await client.extensions(), await client.fetchExtensions(), await client.repos()], [[], [], [], []])
+  await assert.rejects(client.changeExtension('no.such.extension', 'install'), /Suwayomi/)
+  await assert.rejects(client.addRepo('https://127.0.0.1:1/none.json'), /Suwayomi/)
   await client.refresh(found.id)
   const [manga] = await client.library()
   const series = await client.series(manga.id)

@@ -7,6 +7,7 @@ const { Readable } = require('node:stream')
 const { Worker } = require('node:worker_threads')
 const library = require('./library')
 const suwayomi = require('./suwayomi')
+const engine = require('./engine')
 
 const CLIENT_ID = '62553' // AniList app whose redirect URL is riwaq://anilist-auth
 const SMOKE = process.argv.includes('--smoke')
@@ -136,6 +137,31 @@ function server(settings) {
   if (!settings && pass) try { pass = safeStorage.decryptString(Buffer.from(pass, 'base64')) } catch { pass = '' }
   return suwayomi.createClient({ ...s, pass }, (url, options) => net.fetch(url, options))
 }
+/** Connects to Suwayomi, and starts it first when it is installed here but not running. */
+let starting = null
+const startServer = () => (starting ??= (async () => {
+  const settings = store.server ?? { url: 'http://127.0.0.1:4567', user: '', pass: '' }
+  const client = server(store.server ? undefined : settings)
+  const attempt = () => client.check().then(() => true, (error) => { if (!error.unreachable) throw error; return false })
+  let ready = await attempt()
+  if (!ready) {
+    if (!engine.isLocal(settings.url)) throw new Error('Could not reach Suwayomi. Check that it is running and that the address is right.')
+    const folder = engine.find()
+    if (!folder) throw new Error('NOT_INSTALLED')
+    await engine.start(folder, settings.url)
+    for (let i = 0; i < 75 && !ready; i++) { await new Promise((ok) => setTimeout(ok, 2000)); ready = await attempt() }
+    if (!ready) throw new Error('Suwayomi is taking too long to start. Try again in a minute.')
+  }
+  if (!store.server) { store.server = settings; writeStore() }
+  return { url: settings.url, user: settings.user }
+})().finally(() => { starting = null }))
+async function askServer(name, args) {
+  try { return await server()[name](...args) } catch (error) {
+    if (!error.unreachable || !engine.isLocal(store.server.url)) throw error
+    await startServer()
+    return server()[name](...args)
+  }
+}
 async function servePicture(picturePath) {
   const response = store.server && await server().picture(picturePath)?.catch(() => null)
   const type = response?.headers.get('Content-Type') ?? ''
@@ -257,7 +283,10 @@ handle('connect', answer(async (address, user, pass) => {
   return { url, user: store.server.user, version }
 }))
 handle('disconnect', () => { delete store.server; writeStore() })
-for (const name of ['library', 'series', 'refresh', 'pages', 'save', 'markRead']) handle(`server:${name}`, answer((...args) => server()[name](...args)))
+handle('startServer', answer(startServer))
+for (const name of ['library', 'series', 'refresh', 'pages', 'save', 'markRead', 'setLibrary', 'sources', 'browse', 'extensions', 'fetchExtensions', 'changeExtension', 'repos', 'addRepo', 'removeRepo']) {
+  handle(`server:${name}`, answer((...args) => askServer(name, args)))
+}
 handle('openUrl', (url) => openUrl(url))
 handle('fullscreen', (on) => window.setFullScreen(!!on))
 handle('installUpdate', () => require('electron-updater').autoUpdater.quitAndInstall())
@@ -311,6 +340,7 @@ app.whenReady().then(async () => {
     if (SMOKE) return app.exit(1)
   }
   startUpdates()
+  if (store.server && engine.isLocal(store.server.url)) startServer().catch((error) => console.warn(error.message))
   checkAlerts()
   setInterval(checkAlerts, 2 * 3600_000)
 })

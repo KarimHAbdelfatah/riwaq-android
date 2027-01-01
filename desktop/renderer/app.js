@@ -150,7 +150,7 @@ function hero(m, e, tag = 'a') {
 function paintHero(m) { const u = https(m.bannerImage || m.coverImage?.large); if (u) $('.hero .bg').style.backgroundImage = `url("${encodeURI(u).replace(/"/g, '%22')}")` }
 
 /* ---------- screens ---------- */
-const NAV = { home: 'Home', list: 'My list', discover: 'Discover', calendar: 'Airing calendar', manga: 'Manga files', videos: 'Videos', server: 'Suwayomi', profile: 'Profile', settings: 'Settings' }
+const NAV = { home: 'Home', list: 'My list', discover: 'Discover', calendar: 'Airing calendar', manga: 'Manga files', server: 'Library', browse: 'Browse', videos: 'Videos', profile: 'Profile', settings: 'Settings' }
 const pages = {}
 let turn = 0, heroTimer
 pages.home = async (live) => {
@@ -261,20 +261,21 @@ pages.media = async (live, id) => {
       const all = await server('library')
       onServer = all.find((x) => linked(x)?.id === m.id) ?? all.find((x) => !linked(x) && wanted.has(plainTitle(x.name))) ?? null
       if (onServer && !linked(onServer)) { saved.links[`server:${onServer.name}`] = { id: m.id, title: m.title.userPreferred, cover: m.coverImage.large }; keep('links') }
-      looked = true
-    } catch { return } // Suwayomi is not running
+    } catch { /* Suwayomi is not running */ }
+    looked = true
     if (live()) { const y = view.scrollTop; draw(); view.scrollTop = y }
   }
   const draw = () => {
     const e = m.mediaListEntry
     view.innerHTML = `${hero(m, null, 'div')}<div class="detail"><div class="stack">${local ? `<a class="btn pri" href="#${a ? 'videos' : 'manga'}/${encodeURIComponent(local)}">${a ? 'Play from this computer' : 'Read from this computer'}</a>` : ''}
-    ${onServer ? `<button class="btn pri" data-resume="server/${+onServer.id}">${m.mediaListEntry?.progress ? 'Continue reading' : 'Start reading'}</button><a class="btn" href="#server/${+onServer.id}">All chapters</a>` : !a && saved.server && looked ? `<button class="btn" data-url="${esc(`${saved.server.url}/sources/all/search?query=${encodeURIComponent(m.title.userPreferred)}`)}">Find in Suwayomi</button>` : ''}${me ? `<div class="step"><button class="btn" id="dn" aria-label="One less"${e?.progress ? '' : ' disabled'}>−</button><b>${e?.progress ?? 0}${total(m) ? ` of ${total(m)}` : ''}</b><button class="btn" id="up" aria-label="One more">+</button></div><select id="st" aria-label="Status"><option value="">Not on your list</option>${Object.entries(names).map(([k, v]) => `<option value="${k}"${e?.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select><select id="sc" aria-label="Your score"><option value="0">No score</option>${Array.from({ length: 20 }, (_, i) => 100 - i * 5).map((n) => `<option value="${n}"${e && Math.round(e.score / 5) * 5 === n ? ' selected' : ''}>${n / 10} out of 10</option>`).join('')}</select>` : '<button class="btn pri" data-act="login">Log in to track this</button>'}
+    ${onServer ? `<button class="btn pri" data-resume="server/${+onServer.id}">${m.mediaListEntry?.progress ? 'Continue reading' : 'Start reading'}</button><a class="btn" href="#server/${+onServer.id}">All chapters</a>` : !a && looked ? '<button class="btn pri" id="src">Find in my sources</button>' : ''}${me ? `<div class="step"><button class="btn" id="dn" aria-label="One less"${e?.progress ? '' : ' disabled'}>−</button><b>${e?.progress ?? 0}${total(m) ? ` of ${total(m)}` : ''}</b><button class="btn" id="up" aria-label="One more">+</button></div><select id="st" aria-label="Status"><option value="">Not on your list</option>${Object.entries(names).map(([k, v]) => `<option value="${k}"${e?.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select><select id="sc" aria-label="Your score"><option value="0">No score</option>${Array.from({ length: 20 }, (_, i) => 100 - i * 5).map((n) => `<option value="${n}"${e && Math.round(e.score / 5) * 5 === n ? ' selected' : ''}>${n / 10} out of 10</option>`).join('')}</select>` : '<button class="btn pri" data-act="login">Log in to track this</button>'}
     ${m.nextAiringEpisode ? `<p><b>Episode ${+m.nextAiringEpisode.episode}</b><br>${new Date(m.nextAiringEpisode.airingAt * 1000).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>` : ''}
     <p class="mute">${esc([m.averageScore && `${m.averageScore}%`, { RELEASING: 'Ongoing', FINISHED: 'Finished', HIATUS: 'On hiatus', CANCELLED: 'Cancelled', NOT_YET_RELEASED: 'Not out yet' }[m.status], m.startDate?.year].filter(Boolean).join(', '))}</p></div>
     <div class="stack">${links.length ? `<h2>${a ? 'Watch' : 'Read'} officially</h2><div class="row">${links.map((l) => `<button class="btn" data-official="${esc(l.url)}">${esc([l.site, l.language].filter(Boolean).join(', '))}</button>`).join('')}</div>` : ''}<p class="desc">${esc(plainText(m.description))}</p><p class="mute">${esc((m.genres ?? []).join(', '))}</p><div><button class="btn" data-url="${esc(https(m.siteUrl))}">View on AniList</button></div></div></div>
     ${episodes.length ? `<section><h2>Official episodes</h2><div class="rail wide">${episodes.map((x) => `<button class="card wide" data-official="${esc(x.url)}">${img(x.thumbnail, x.title)}<b>${esc(x.title)}</b><small>${esc(x.site)}</small></button>`).join('')}</div></section>` : ''}
     ${rail('Characters', (m.characters?.nodes ?? []).map((c) => `<div class="card" style="cursor:default">${img(c.image?.large, '')}<b>${esc(c.name.userPreferred)}</b></div>`).join(''))}${rail('Related', (m.relations?.nodes ?? []).filter((x) => !x.isAdult).map((x) => card(x)).join(''))}${rail('Recommendations', (m.recommendations?.nodes ?? []).map((n) => n.mediaRecommendation).filter((x) => x && !x.isAdult && x.type === m.type).map((x) => card(x)).join(''))}`
     paintHero(m)
+    if ($('#src')) $('#src').onclick = () => { wanted = { id: m.id, title: m.title.userPreferred, cover: m.coverImage.large }; location.hash = `browse/search/${encodeURIComponent(m.names?.english || m.names?.romaji || m.title.userPreferred)}` }
     const store = async (v) => { view.querySelectorAll('.step button,select').forEach((x) => { x.disabled = true }); try { m.mediaListEntry = await saveEntry(m.id, v) } catch (x) { toast(x.message) } if (live()) { const y = view.scrollTop; draw(); view.scrollTop = y } }
     const to = (n) => store({ progress: n, status: total(m) && n >= total(m) ? 'COMPLETED' : e?.status === 'REPEATING' ? 'REPEATING' : 'CURRENT' })
     if (me) { $('#up').onclick = () => to((e?.progress ?? 0) + 1); $('#dn').onclick = () => to(e.progress - 1); $('#st').onchange = (x) => (x.target.value ? store({ status: x.target.value }) : draw()); $('#sc').onchange = (x) => store({ scoreRaw: +x.target.value, ...(e ? {} : { status: 'PLANNING' }) }) }
@@ -315,7 +316,7 @@ async function libraryPage(kind, route_, live, name) {
 function seriesView(s, extra = '') {
   const kind = s.kind, verb = kind === 'anime' ? 'Play' : 'Read', l = saved.links[`${kind}:${s.name}`]
   const open = (i) => (kind === 'anime' ? playVideo(s, i) : read(s, i)), unread = s.items.find((i) => !getMark(s, i).done), next = unread ?? s.items[0]
-  view.innerHTML = `<div class="detail" style="padding-top:32px"><div>${img(l?.cover || s.cover, s.name)}</div><div class="stack"><h1>${esc(l?.title ?? s.name)}</h1><div class="row">${next ? `<button class="btn pri" id="next">${verb} ${esc(next.name)}${unread ? '' : ' again'}</button>` : ''}${l ? `<a class="btn" href="#media/${+l.id}">AniList page</a>` : ''}<button class="btn" id="link">${l ? 'Change AniList link' : 'Link to AniList'}</button>${extra}</div><ul class="list">${s.items.map((i, n) => { const p = getMark(s, i); return `<li><button class="go${p.done ? ' done' : ''}" data-n="${n}">${esc(i.name)}${p.label ? `<small>${esc(p.label)}</small>` : ''}</button><button class="btn" data-done="${n}"${onAniList(s, i) ? ' hidden' : ''}>${p.done ? 'Mark not done' : 'Mark done'}</button></li>` }).join('') || '<li>No chapters yet.</li>'}</ul></div></div>`
+  view.innerHTML = `<div class="detail" style="padding-top:32px"><div>${img(l?.cover || s.cover, s.name)}</div><div class="stack"><h1>${esc(l?.title ?? s.name)}</h1><div class="row">${next ? `<button class="btn pri" id="next">${verb} ${esc(next.name)}${unread ? '' : ' again'}</button>` : ''}${l ? `<a class="btn" href="#media/${+l.id}">AniList page</a>` : ''}<button class="btn" id="link">${l ? 'Change AniList link' : 'Link to AniList'}</button>${extra}</div>${s.source || s.author ? `<p class="mute">${esc([s.author, s.source].filter(Boolean).join(', '))}</p>` : ''}${s.description ? `<details><summary>About this manga</summary><p class="desc">${esc(plainText(s.description))}</p></details>` : ''}<ul class="list">${s.items.map((i, n) => { const p = getMark(s, i); return `<li><button class="go${p.done ? ' done' : ''}" data-n="${n}">${esc(i.name)}${p.label ? `<small>${esc(p.label)}</small>` : ''}</button><button class="btn" data-done="${n}"${onAniList(s, i) ? ' hidden' : ''}>${p.done ? 'Mark not done' : 'Mark done'}</button></li>` }).join('') || '<li>No chapters yet.</li>'}</ul></div></div>`
   if (next) $('#next').onclick = () => open(next)
   if (startNext) { startNext = false; if (unread) open(unread); else if (next) toast(kind === 'anime' ? 'You have seen every episode here.' : 'You are up to date.') }
   $('#link').onclick = () => linker(kind, s.name)
@@ -326,12 +327,29 @@ function seriesView(s, extra = '') {
 /* ---------- Suwayomi ---------- */
 async function server(name, ...args) { const r = await riwaq.server[name](...args); if (r.error) throw new Error(r.error); return r.data }
 let serverFilter = ''
+/** Shows the way to get Suwayomi running, and is true once it is there. */
+async function needServer(live) {
+  view.innerHTML = '<div class="empty"><p class="mute">Opening your manga. The first time can take a minute.</p></div>'
+  if (saved.server) return true
+  const r = await riwaq.startServer()
+  if (r.data) saved.server = r.data
+  if (!live()) return false
+  if (r.error) connectForm(r.error)
+  return !r.error
+}
+/** AniList entry that the user is looking for in the sources. */
+let wanted = null
 pages.server = async (live, id) => {
-  if (!saved.server) { connectForm(); return }
-  view.innerHTML = loading
+  if (!await needServer(live)) return
   if (unsaved.size) await saveToServer()
   if (id) {
-    const s = { ...await server('series', +id), kind: 'server' }, key = `server:${s.name}`
+    let data = await server('series', +id)
+    if (!data.items.length) { await server('refresh', +id); data = await server('series', +id) }
+    const s = { ...data, kind: 'server' }, key = `server:${s.name}`
+    if (wanted) {
+      saved.links[key] = wanted; wanted = null; keep('links')
+      if (!s.saved) { await server('setLibrary', s.id, true); s.saved = true; toast('Linked to AniList and added to your library') }
+    }
     for (const i of s.items) if (!i.done && i.at > 0) i.label = `At page ${i.at + 1}${i.count > 0 ? ` of ${i.count}` : ''}`
     if (s.anilist && !saved.links[key]) { saved.links[key] = { id: s.anilist, title: s.name, cover: '' }; keep('links') }
     if (!live()) return
@@ -339,7 +357,8 @@ pages.server = async (live, id) => {
     if (!live()) return
     const draw = () => {
       const behind = s.items.filter((i) => onAniList(s, i))
-      seriesView(s, `<button class="btn" id="fetch">Check for new chapters</button>${behind.length ? '<button class="btn" id="catch">Mark them read in Suwayomi too</button>' : ''}`)
+      seriesView(s, `<button class="btn" id="lib">${s.saved ? 'Remove from library' : 'Add to library'}</button><button class="btn" id="fetch">Check for new chapters</button>${behind.length ? '<button class="btn" id="catch">Mark them read in Suwayomi too</button>' : ''}`)
+      $('#lib').onclick = async (e) => { e.target.disabled = true; try { await server('setLibrary', s.id, !s.saved); s.saved = !s.saved } catch (x) { toast(x.message) } if (live()) draw() }
       if (behind.length) $('#catch').onclick = async (e) => { e.target.disabled = true; try { await server('markRead', behind.map((i) => i.id)); if (live()) route() } catch (x) { toast(x.message); if (live()) draw() } }
       $('#fetch').onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Checking'; try { await server('refresh', s.id); if (live()) route() } catch (x) { toast(x.message); if (live()) draw() } }
     }
@@ -350,17 +369,117 @@ pages.server = async (live, id) => {
   }
   const all = (await server('library')).sort((a, b) => collator.compare(a.name, b.name))
   if (!live()) return
-  view.innerHTML = `<div class="pad stack"><div class="row between"><h1>Suwayomi library</h1><button class="btn" data-url="${esc(saved.server.url)}">Open Suwayomi</button></div>${all.length ? `<input id="filter" placeholder="Filter by title" aria-label="Filter by title" value="${esc(serverFilter)}">` : '<p>Your Suwayomi library is empty. Add manga to it in Suwayomi, then open this page again.</p>'}</div><div class="grid" id="grid"></div>`
+  view.innerHTML = `<div class="pad stack"><div class="row between"><h1>Library</h1><a class="btn" href="#browse">Browse sources</a></div>${all.length ? `<input id="filter" placeholder="Filter by title" aria-label="Filter by title" value="${esc(serverFilter)}">` : '<p>Your library is empty. Open a manga in Browse and press Add to library.</p>'}</div><div class="grid" id="grid"></div>`
   const draw = () => { $('#grid').innerHTML = all.filter((m) => m.name.toLowerCase().includes(serverFilter.trim().toLowerCase())).map((m) => `<a class="card" href="#server/${+m.id}">${img(m.cover, m.name)}<b>${esc(m.name)}</b><small>${m.unread ? `${+m.unread} unread` : 'All read'}</small></a>`).join('') }
   draw(); if (all.length) $('#filter').oninput = (e) => { serverFilter = e.target.value; draw() }
 }
-function connectForm() {
-  view.innerHTML = `<form class="empty"><h1>Connect to Suwayomi</h1><p>Suwayomi is a free manga server that runs on your computer. Once it is running, the manga in its library open here.</p><label style="width:100%">Address<input name="url" value="http://127.0.0.1:4567" required></label><label style="width:100%">User name, only if you set one<input name="user" autocomplete="off"></label><label style="width:100%">Password, only if you set one<input name="pass" type="password" autocomplete="off"></label><p id="err" role="alert"></p><button class="btn pri">Connect</button></form>`
+/* ---------- sources and extensions ---------- */
+const LANG = (code) => { if (code === 'all') return 'Several languages'; try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code } catch { return code } }
+const langOf = () => saved.settings.lang ?? 'en'
+const shownHere = (x) => (langOf() === '' || x.lang === langOf() || x.lang === 'all') && (saved.settings.adult || !x.adult)
+function langPicker(all) {
+  const codes = [...new Set(['en', 'ar', ...all.map((x) => x.lang)])].filter((c) => c !== 'all').sort((a, b) => collator.compare(LANG(a), LANG(b)))
+  return `<select id="lang" aria-label="Language"><option value="">All languages</option>${codes.map((c) => `<option value="${esc(c)}"${c === langOf() ? ' selected' : ''}>${esc(LANG(c))}</option>`).join('')}</select><label class="check"><input type="checkbox" id="adult"${saved.settings.adult ? ' checked' : ''}>Show 18+</label>`
+}
+const wirePicker = (draw) => { $('#lang').onchange = (e) => { saved.settings.lang = e.target.value; keep('settings'); draw() }; $('#adult').onchange = (e) => { saved.settings.adult = e.target.checked; keep('settings'); draw() } }
+const sourceRow = (x, sub, extra = '') => `${img(x.icon, '')}<span class="grow"><b>${esc(x.name)}</b><small>${esc(sub)}</small></span>${extra}`
+const mangaCard = (m) => `<a class="card" href="#server/${+m.id}">${img(m.cover, m.name)}<b>${esc(m.name)}</b>${m.saved ? '<small>In your library</small>' : ''}</a>`
+const BROWSE = { '': 'Sources', extensions: 'Extensions', repos: 'Repositories' }
+const browseHead = (tab, title = 'Browse') => `<div class="row between"><h1>${esc(title)}</h1><div class="row">${Object.entries(BROWSE).map(([k, v]) => `<a class="btn${k === tab ? ' pri' : ''}" href="#browse${k ? '/' + k : ''}">${v}</a>`).join('')}</div></div>`
+
+pages.browse = async (live, tab = '') => {
+  if (!await needServer(live)) return
+  if (tab === 'extensions') return extensionsPage(live)
+  if (tab === 'repos') return reposPage(live)
+  const query = tab.startsWith('search/') ? tab.slice(7) : ''
+  if (!query) wanted = null
+  const all = await server('sources')
+  if (!live()) return
+  view.innerHTML = `<div class="pad stack">${browseHead('')}${all.length ? `<form class="row" id="find"><input name="q" type="search" class="grow" placeholder="Search in all these sources" aria-label="Search in all these sources" value="${esc(query)}"><button class="btn pri">Search</button></form><div class="row">${langPicker(all)}</div>` : ''}${wanted ? `<p>Pick the right <b>${esc(wanted.title)}</b>. It gets linked to your AniList and added to your library.</p>` : ''}</div><div id="out" style="margin-top:14px"></div>`
+  const out = $('#out')
+  if (!all.length) { out.innerHTML = '<div class="empty"><p>You have no sources yet. Add a repository, then install an extension from it.</p><div class="row"><a class="btn pri" href="#browse/extensions">Extensions</a><a class="btn" href="#browse/repos">Repositories</a></div></div>'; return }
+  $('#find').onsubmit = (e) => { e.preventDefault(); const q = e.target.q.value.trim(); wanted = null; location.hash = q ? `browse/search/${encodeURIComponent(q)}` : 'browse' }
+  let run = 0
+  const draw = async () => {
+    const mine = ++run, shown = all.filter(shownHere).sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.lang, b.lang))
+    if (!shown.length) { out.innerHTML = '<p class="pad mute">No source in this language. Choose another one above.</p>'; return }
+    if (!query) { out.innerHTML = shown.map((x) => `<a class="src" href="#source/${esc(x.id)}">${sourceRow(x, LANG(x.lang))}</a>`).join(''); return }
+    out.innerHTML = shown.map((x, i) => `<section data-s="${i}"><h2>${esc(x.title)}</h2><p class="pad mute" style="padding-top:8px">Searching</p></section>`).join('')
+    const queue = shown.map((x, i) => [x, i])
+    // A few at a time, so that the sources are not flooded
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (let next; (next = queue.shift());) {
+        const [x, i] = next
+        let html
+        try { const r = await server('browse', x.id, 'SEARCH', 1, query); html = r.manga.length ? `<div class="rail">${r.manga.slice(0, 20).map(mangaCard).join('')}</div>` : '<p class="pad mute" style="padding-top:8px">Nothing found</p>' } catch (e) { html = `<p class="pad mute" style="padding-top:8px">${esc(e.message)}</p>` }
+        if (!live() || mine !== run) return
+        const box = $(`[data-s="${i}"]`, out); box.innerHTML = `<h2>${esc(x.title)}</h2>${html}`
+      }
+    }))
+  }
+  wirePicker(draw); await draw()
+}
+pages.source = async (live, arg = '') => {
+  if (!await needServer(live)) return
+  const [id, mode = 'popular', ...rest] = arg.split('/'), query = rest.join('/')
+  const source = (await server('sources')).find((x) => x.id === id)
+  if (!live()) return
+  if (!source) { view.innerHTML = '<div class="empty"><p>This source is not installed anymore.</p><a class="btn" href="#browse">Back to sources</a></div>'; return }
+  const link = (m, label) => `<a class="btn${m === mode ? ' pri' : ''}" href="#source/${esc(id)}/${m}">${label}</a>`
+  view.innerHTML = `<div class="pad stack"><div class="row"><a class="btn" href="#browse">Back</a><h1>${esc(source.title)}</h1></div><form class="row" id="find"><input name="q" type="search" class="grow" placeholder="Search in this source" aria-label="Search in this source" value="${esc(query)}"><button class="btn pri">Search</button></form><div class="row">${link('popular', 'Popular')}${source.latest ? link('latest', 'Latest') : ''}</div></div><div class="grid" id="grid"></div><div class="pad" id="foot">Loading</div>`
+  $('#find').onsubmit = (e) => { e.preventDefault(); const q = e.target.q.value.trim(); location.hash = q ? `source/${id}/search/${encodeURIComponent(q)}` : `source/${id}` }
+  let page = 1
+  const more = async () => {
+    const foot = $('#foot')
+    try {
+      const r = await server('browse', id, { latest: 'LATEST', search: 'SEARCH' }[mode] ?? 'POPULAR', page, query)
+      if (!live()) return
+      $('#grid').insertAdjacentHTML('beforeend', r.manga.map(mangaCard).join(''))
+      foot.innerHTML = r.more ? '<button class="btn">Show more</button>' : page === 1 && !r.manga.length ? 'Nothing found.' : ''
+      page++
+    } catch (e) { if (!live()) return; foot.innerHTML = `<p>${esc(e.message)}</p><button class="btn">Try again</button>` }
+    const b = $('button', foot); if (b) b.onclick = () => { b.disabled = true; more() }
+  }
+  await more()
+}
+let extensionFilter = ''
+async function extensionsPage(live) {
+  let all, problem = ''
+  try { all = await server('fetchExtensions') } catch (e) { problem = e.message; all = await server('extensions') }
+  // Installed ones from a removed repository are only in the full list
+  const extra = problem ? [] : await server('extensions'); all = [...new Map([...extra, ...all].map((x) => [x.id, x])).values()]
+  if (!live()) return
+  view.innerHTML = `<div class="pad stack">${browseHead('extensions')}${problem ? `<p>${esc(problem)}</p>` : ''}${all.length ? `<div class="row"><input id="filter" class="grow" placeholder="Filter by name" aria-label="Filter by name" value="${esc(extensionFilter)}">${langPicker(all)}</div>` : ''}</div><div id="out" style="margin-top:14px"></div>`
+  const out = $('#out')
+  if (!all.length) { out.innerHTML = '<div class="empty"><p>There are no extensions yet. Add a repository first.</p><a class="btn pri" href="#browse/repos">Repositories</a></div>'; return }
+  const row = (x) => `<div class="src">${sourceRow(x, `${LANG(x.lang)}, ${x.version}${x.old ? ', no longer in its repository' : ''}`, x.installed ? `${x.update ? `<button class="btn pri" data-x="update" data-id="${esc(x.id)}">Update</button>` : ''}<button class="btn" data-x="uninstall" data-id="${esc(x.id)}">Remove</button>` : `<button class="btn" data-x="install" data-id="${esc(x.id)}">Install</button>`)}</div>`
+  const draw = () => {
+    const word = extensionFilter.trim().toLowerCase(), sorted = all.filter((x) => x.name.toLowerCase().includes(word)).sort((a, b) => collator.compare(a.name, b.name))
+    const have = sorted.filter((x) => x.installed), rest = sorted.filter((x) => !x.installed && shownHere(x))
+    out.innerHTML = `${have.length ? `<section><h2>Installed</h2>${have.map(row).join('')}</section>` : ''}<section><h2>Available (${rest.length})</h2>${rest.slice(0, 150).map(row).join('') || '<p class="pad mute" style="padding-top:8px">None for this language or name.</p>'}${rest.length > 150 ? '<p class="pad mute">Type a name above to see the others.</p>' : ''}</section>`
+  }
+  draw(); wirePicker(draw); $('#filter').oninput = (e) => { extensionFilter = e.target.value; draw() }
+  out.onclick = async (e) => {
+    const b = e.target.closest('[data-x]'); if (!b) return
+    const action = b.dataset.x, x = all.find((y) => y.id === b.dataset.id); b.disabled = true; b.textContent = { install: 'Installing', update: 'Updating', uninstall: 'Removing' }[action]
+    try { await server('changeExtension', x.id, action); x.installed = action !== 'uninstall'; x.update = false; toast(`${x.name} ${{ install: 'installed', update: 'updated', uninstall: 'removed' }[action]}`) } catch (y) { toast(y.message) }
+    if (live()) { const top = view.scrollTop; draw(); view.scrollTop = top }
+  }
+}
+async function reposPage(live) {
+  const all = await server('repos')
+  if (!live()) return
+  view.innerHTML = `<div class="pad stack" style="max-width:760px">${browseHead('repos')}<p>Riwaq comes without repositories. Repositories and their extensions are made by other people, so only add ones you trust.</p><form class="row"><input name="url" class="grow" placeholder="https://" aria-label="Repository address" required><button class="btn pri">Add</button></form><p id="err" role="alert"></p><ul class="list">${all.map((r, i) => `<li><span class="grow" style="padding:12px 4px;overflow-wrap:anywhere"><b>${esc(r.name)}</b><small>${esc(r.url)}</small></span><button class="btn" data-rm="${i}">Remove</button></li>`).join('')}</ul></div>`
+  $('form', view).onsubmit = async (e) => { e.preventDefault(); const b = $('form button', view); b.disabled = true; $('#err').textContent = ''; try { const r = await server('addRepo', e.target.url.value.trim()); toast(`${r.name} added`); if (live()) location.hash = 'browse/extensions' } catch (x) { b.disabled = false; $('#err').textContent = x.message } }
+  view.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = async () => { b.disabled = true; try { await server('removeRepo', all[+b.dataset.rm].url); if (live()) route() } catch (x) { b.disabled = false; toast(x.message) } } })
+}
+function connectForm(problem) {
+  view.innerHTML = `<form class="empty"><h1>${problem === 'NOT_INSTALLED' ? 'Install Suwayomi first' : 'Connect to Suwayomi'}</h1><p>Riwaq uses Suwayomi, a free program, to run manga extensions. Install it once, then Riwaq starts it by itself and you read everything here.</p><div class="row"><button type="button" class="btn" data-url="https://github.com/Suwayomi/Suwayomi-Server/releases/latest">Get Suwayomi</button><button type="button" class="btn" data-act="again">I installed it</button></div><label style="width:100%">Address<input name="url" value="http://127.0.0.1:4567" required></label><label style="width:100%">User name, only if you set one<input name="user" autocomplete="off"></label><label style="width:100%">Password, only if you set one<input name="pass" type="password" autocomplete="off"></label><p id="err" role="alert">${esc(problem === 'NOT_INSTALLED' ? '' : problem)}</p><button class="btn pri">Connect</button></form>`
   $('form', view).onsubmit = async (e) => {
     e.preventDefault(); const f = e.target, b = $('button', f); b.disabled = true; $('#err').textContent = ''
     const r = await riwaq.connect(f.url.value, f.user.value, f.pass.value)
     if (r.error) { b.disabled = false; $('#err').textContent = r.error; return }
-    saved.server = r.data; if (location.hash === '#server') route()
+    saved.server = r.data; if (/^#(server|browse|source)/.test(location.hash)) route()
   }
 }
 pages.manga = (live, name) => libraryPage('manga', 'manga', live, name)
@@ -373,7 +492,7 @@ function linker(kind, name) {
   dlg.showModal(); f.onsubmit()
 }
 pages.settings = async () => {
-  view.innerHTML = `<div class="pad stack" style="max-width:620px"><h1>Settings</h1><h2>AniList</h2>${me ? `<p>Logged in as <b>${esc(me.name)}</b></p><div><button class="btn" id="out">Log out</button></div>` : '<div><button class="btn pri" data-act="login">Log in with AniList</button></div>'}<h2>Folders</h2>${['manga', 'anime'].map((k) => `<div class="row"><span class="grow"><b>${COPY[k].title}</b><br><span class="mute">${esc(saved.folders[k] || 'Not chosen yet')}</span></span><button class="btn" data-folder="${k}">Choose</button></div>`).join('')}<h2>Suwayomi</h2>${saved.server ? `<div class="row"><span class="grow">Connected to <b>${esc(saved.server.url)}</b></span><button class="btn" id="unserver">Disconnect</button></div>` : '<div><a class="btn" href="#server">Connect</a></div>'}<h2>Backup</h2><p class="mute">Saves your reading progress, AniList links and settings on this computer. It does not contain your logins or your files.</p><div class="row"><button class="btn" id="bk">Save a backup</button><button class="btn" id="rs">Restore a backup</button></div><h2>Reading</h2><label>Default page style<select id="mode"><option value="rtl">Right to left</option><option value="ltr">Left to right</option><option value="strip">Vertical scroll</option></select></label><h2>About</h2><p class="mute">Riwaq ${esc(saved.version)} for Windows. Updates download on their own, and alerts for new episodes come while Riwaq is open.</p></div>`
+  view.innerHTML = `<div class="pad stack" style="max-width:620px"><h1>Settings</h1><h2>AniList</h2>${me ? `<p>Logged in as <b>${esc(me.name)}</b></p><div><button class="btn" id="out">Log out</button></div>` : '<div><button class="btn pri" data-act="login">Log in with AniList</button></div>'}<h2>Folders</h2>${['manga', 'anime'].map((k) => `<div class="row"><span class="grow"><b>${COPY[k].title}</b><br><span class="mute">${esc(saved.folders[k] || 'Not chosen yet')}</span></span><button class="btn" data-folder="${k}">Choose</button></div>`).join('')}<h2>Suwayomi</h2>${saved.server ? `<div class="row"><span class="grow">Connected to <b>${esc(saved.server.url)}</b></span><button class="btn" id="unserver">Disconnect</button></div>` : '<div><a class="btn" href="#server">Set up</a></div>'}<h2>Backup</h2><p class="mute">Saves your reading progress, AniList links and settings on this computer. It does not contain your logins or your files.</p><div class="row"><button class="btn" id="bk">Save a backup</button><button class="btn" id="rs">Restore a backup</button></div><h2>Reading</h2><label>Default page style<select id="mode"><option value="rtl">Right to left</option><option value="ltr">Left to right</option><option value="strip">Vertical scroll</option></select></label><h2>About</h2><p class="mute">Riwaq ${esc(saved.version)} for Windows. Updates download on their own, and alerts for new episodes come while Riwaq is open.</p></div>`
   $('#mode').value = saved.settings.mode ?? 'rtl'; $('#mode').onchange = (e) => { saved.settings.mode = e.target.value; keep('settings') }
   if ($('#unserver')) $('#unserver').onclick = async () => { await riwaq.disconnect(); saved.server = null; route() }
   $('#bk').onclick = async () => { const r = await riwaq.exportBackup(); if (r.error) toast(r.error); else if (r.data) toast('Backup saved') }
@@ -517,9 +636,10 @@ async function read(series, item) {
 async function route() {
   clearInterval(heroTimer); if (close) close(true); if (dlg.open) dlg.close()
   const [name, ...rest] = (location.hash.slice(1) || 'home').split('/'), arg = rest.length ? decodeURIComponent(rest.join('/')) : undefined, n = ++turn, live = () => n === turn
-  const page = pages[name] ? name : 'home'
+  const page = pages[name] ? name : 'home', current = page === 'source' ? 'browse' : page
   if (!arg) startNext = false
-  $('#nav').innerHTML = Object.entries(NAV).map(([k, v]) => `<a href="#${k}"${k === page ? ' aria-current="page"' : ''}>${v}</a>`).join('')
+  if (!['browse', 'source'].includes(page) && !(page === 'server' && arg)) wanted = null
+  $('#nav').innerHTML = Object.entries(NAV).map(([k, v]) => `<a href="#${k}"${k === current ? ' aria-current="page"' : ''}>${v}</a>`).join('')
   try { await pages[page](live, arg); if (live()) view.scrollTop = 0 } catch (e) { console.error(e); if (live()) view.innerHTML = fail(e.message) }
 }
 addEventListener('hashchange', route)
