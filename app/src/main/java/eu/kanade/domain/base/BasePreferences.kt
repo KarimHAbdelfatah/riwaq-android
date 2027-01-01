@@ -46,6 +46,11 @@ class BasePreferences(
         false,
     )
 
+    val notifiedAppUpdate: Preference<String> = preferenceStore.getString(
+        Preference.appStateKey("notified_app_update"),
+        "",
+    )
+
     val skippedAppUpdate: Preference<String> = preferenceStore.getString(
         Preference.appStateKey("skipped_app_update"),
         "",

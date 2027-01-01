@@ -1118,6 +1118,9 @@
     <string name="riwaq_home_error">Could not load your AniList lists</string>
     <string name="riwaq_home_trending">Trending on AniList</string>
     <string name="riwaq_home_progress">%1$d of %2$s read</string>
+    <string name="riwaq_channel_app_update">Riwaq updates</string>
+    <string name="riwaq_app_update_title">Riwaq %1$s is ready</string>
+    <string name="riwaq_app_update_text">Tap to download and install</string>
     <string name="label_riwaq_profile">Profile</string>
     <string name="riwaq_login_profile">Log in to AniList to see your profile</string>
     <string name="riwaq_my_list">My manga list</string>

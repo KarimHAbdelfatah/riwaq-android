@@ -84,6 +84,7 @@ import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreDeepLink
 import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
+import eu.kanade.tachiyomi.data.updater.AppUpdateWorker
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.home.TabEvent
@@ -435,6 +436,7 @@ class MainActivity : BaseActivity() {
         // App updates
         LaunchedEffect(Unit) {
             if (!updaterEnabled) return@LaunchedEffect
+            AppUpdateWorker.setupTask(context)
             var lastCheck: Long? = null
             // The app can stay open for days now, so a cold start alone rarely checks.
             // Elapsed realtime keeps counting while the device sleeps, unlike the monotonic clock.
@@ -699,6 +701,29 @@ class MainActivity : BaseActivity() {
                 }
                 null
             }
+            INTENT_APP_UPDATE -> {
+                // Looks the release up again, as other apps can send this intent too
+                lifecycleScope.launch {
+                    try {
+                        val result = appGraph.updateChecker.checkForUpdate()
+                        if (result is GetApplicationRelease.Result.NewUpdate) {
+                            navigator.push(
+                                NewUpdateRoute(
+                                    versionName = result.release.version,
+                                    changelogInfo = result.release.info,
+                                    releaseLink = result.release.releaseLink,
+                                    downloadLink = result.release.downloadLink,
+                                ),
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logcat(LogPriority.ERROR, e)
+                    }
+                }
+                null
+            }
             INTENT_SEARCH -> {
                 val query = intent.getStringExtra(INTENT_SEARCH_QUERY)
                 if (!query.isNullOrEmpty()) {
@@ -738,6 +763,7 @@ class MainActivity : BaseActivity() {
     }
 
     companion object {
+        const val INTENT_APP_UPDATE = "app.riwaq.SHOW_APP_UPDATE"
         const val INTENT_SEARCH = "eu.kanade.tachiyomi.SEARCH"
         const val INTENT_SEARCH_QUERY = "query"
         const val INTENT_SEARCH_FILTER = "filter"

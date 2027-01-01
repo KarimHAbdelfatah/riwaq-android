@@ -2,15 +2,18 @@ name: Build Riwaq
 
 on:
   push:
-    branches: [main, riwaq-app]
+    branches: [riwaq-app]
   workflow_dispatch:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
+
+env:
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   build:
@@ -18,26 +21,72 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version-file: .github/.java-version
           distribution: temurin
 
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-
-      # Keeps the signing key between builds, so a new version can install over the old one
+      # Every version must be signed with the same key, or phones refuse the update
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.android/debug.keystore
           key: riwaq-signing-key
 
-      - name: Build app
-        run: ./gradlew assembleRelease
+      # RIWAQ_KEY_PASSWORD is a repository secret. With it, an encrypted copy of the key is kept
+      # in the "signing-key" prerelease, for when GitHub clears the cache.
+      - name: Check signing key
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY_PASSWORD: ${{ secrets.RIWAQ_KEY_PASSWORD }}
+        run: |
+          key="$HOME/.android/debug.keystore"
+          copy="$RUNNER_TEMP/riwaq-key.enc"
+          if [ ! -f "$key" ]; then
+            if [ -z "$KEY_PASSWORD" ]; then
+              echo "::error::The signing key is gone and RIWAQ_KEY_PASSWORD is not set."
+              exit 1
+            fi
+            gh release download signing-key --pattern riwaq-key.enc --output "$copy"
+            mkdir -p "$HOME/.android"
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 1000000 -pass env:KEY_PASSWORD -in "$copy" -out "$key"
+          elif [ -z "$KEY_PASSWORD" ]; then
+            echo "::warning::RIWAQ_KEY_PASSWORD is not set, so the signing key has no backup."
+          elif ! gh release view signing-key > /dev/null 2>&1; then
+            if [ "${#KEY_PASSWORD}" -lt 24 ]; then
+              echo "::error::RIWAQ_KEY_PASSWORD needs at least 24 characters."
+              exit 1
+            fi
+            openssl enc -aes-256-cbc -pbkdf2 -iter 1000000 -salt -pass env:KEY_PASSWORD -in "$key" -out "$copy"
+            gh release create signing-key "$copy" --prerelease --target "$GITHUB_SHA" \
+              --title "Signing key backup" --notes "Encrypted. Needed to build updates, not an app."
+          fi
+          keytool -list -v -keystore "$key" -storepass android 2>/dev/null | grep "SHA256:"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: riwaq-apk
-          path: app/build/outputs/apk/release/app-universal-release.apk
-          if-no-files-found: error
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Build app
+        run: ./gradlew assembleRelease -Penable-updater
+
+      # A new versionName in app/build.gradle.kts becomes a release, which phones then pick up
+      - name: Publish version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(grep -oP 'versionName = "\K[0-9.]+(?=")' app/build.gradle.kts | head -1)"
+          if gh release view "$version" > /dev/null 2>&1; then
+            echo "$version is already published"
+            exit 0
+          fi
+          out=app/build/outputs/apk/release
+          signer="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          for abi in universal arm64-v8a armeabi-v7a; do
+            "$signer" verify --print-certs "$out/app-$abi-release.apk" | grep "SHA-256" | head -1
+          done
+          cp "$out/app-universal-release.apk" "Riwaq.apk"
+          cp "$out/app-arm64-v8a-release.apk" "Riwaq-arm64-v8a.apk"
+          cp "$out/app-armeabi-v7a-release.apk" "Riwaq-armeabi-v7a.apk"
+          gh release create "$version" Riwaq.apk Riwaq-arm64-v8a.apk Riwaq-armeabi-v7a.apk \
+            --latest --target "$GITHUB_SHA" --title "Riwaq $version" --notes-file RELEASE_NOTES.md
