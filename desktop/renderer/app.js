@@ -397,12 +397,12 @@ pages.browse = async (live, tab = '') => {
   if (!live()) return
   view.innerHTML = `<div class="pad stack">${browseHead('')}${all.length ? `<form class="row" id="find"><input name="q" type="search" class="grow" placeholder="Search in all these sources" aria-label="Search in all these sources" value="${esc(query)}"><button class="btn pri">Search</button></form><div class="row">${langPicker(all)}</div>` : ''}${wanted ? `<p>Pick the right <b>${esc(wanted.title)}</b>. It gets linked to your AniList and added to your library.</p>` : ''}</div><div id="out" style="margin-top:14px"></div>`
   const out = $('#out')
-  if (!all.length) { out.innerHTML = '<div class="empty"><p>You have no sources yet. Add a repository, then install an extension from it.</p><div class="row"><a class="btn pri" href="#browse/extensions">Extensions</a><a class="btn" href="#browse/repos">Repositories</a></div></div>'; return }
+  if (!all.length) { out.innerHTML = '<div class="empty"><p>You have no sources yet. First add a repository. Then press Install on an extension, and its source shows up here.</p><div class="row"><a class="btn pri" href="#browse/extensions">Extensions</a><a class="btn" href="#browse/repos">Repositories</a></div></div>'; return }
   $('#find').onsubmit = (e) => { e.preventDefault(); const q = e.target.q.value.trim(); wanted = null; location.hash = q ? `browse/search/${encodeURIComponent(q)}` : 'browse' }
   let run = 0
   const draw = async () => {
     const mine = ++run, shown = all.filter(shownHere).sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.lang, b.lang))
-    if (!shown.length) { out.innerHTML = '<p class="pad mute">No source in this language. Choose another one above.</p>'; return }
+    if (!shown.length) { out.innerHTML = `<p class="pad mute">None of your ${all.length} sources match these settings. Choose another language above${saved.settings.adult ? '' : ', or show 18+'}.</p>`; return }
     if (!query) { out.innerHTML = shown.map((x) => `<a class="src" href="#source/${esc(x.id)}">${sourceRow(x, LANG(x.lang))}</a>`).join(''); return }
     out.innerHTML = shown.map((x, i) => `<section data-s="${i}"><h2>${esc(x.title)}</h2><p class="pad mute" style="padding-top:8px">Searching</p></section>`).join('')
     const queue = shown.map((x, i) => [x, i])
@@ -451,7 +451,11 @@ async function extensionsPage(live) {
   if (!live()) return
   view.innerHTML = `<div class="pad stack">${browseHead('extensions')}${problem ? `<p>${esc(problem)}</p>` : ''}${all.length ? `<div class="row"><input id="filter" class="grow" placeholder="Filter by name" aria-label="Filter by name" value="${esc(extensionFilter)}">${langPicker(all)}</div>` : ''}</div><div id="out" style="margin-top:14px"></div>`
   const out = $('#out')
-  if (!all.length) { out.innerHTML = '<div class="empty"><p>There are no extensions yet. Add a repository first.</p><a class="btn pri" href="#browse/repos">Repositories</a></div>'; return }
+  if (!all.length) {
+    const repos = await server('repos'), failed = repos.filter((r) => r.failed)
+    if (live()) out.innerHTML = `<div class="empty"><p>${failed.length ? `Suwayomi could not load ${failed.length === 1 ? 'your repository' : `${failed.length} of your repositories`}, so there are no extensions.` : repos.length ? 'Your repository has no extensions, or it can not be reached right now.' : 'There are no extensions, because no repository has been added.'}</p><a class="btn pri" href="#browse/repos">Repositories</a></div>`
+    return
+  }
   const row = (x) => `<div class="src">${sourceRow(x, `${LANG(x.lang)}, ${x.version}${x.old ? ', no longer in its repository' : ''}`, x.installed ? `${x.update ? `<button class="btn pri" data-x="update" data-id="${esc(x.id)}">Update</button>` : ''}<button class="btn" data-x="uninstall" data-id="${esc(x.id)}">Remove</button>` : `<button class="btn" data-x="install" data-id="${esc(x.id)}">Install</button>`)}</div>`
   const draw = () => {
     const word = extensionFilter.trim().toLowerCase(), sorted = all.filter((x) => x.name.toLowerCase().includes(word)).sort((a, b) => collator.compare(a.name, b.name))
@@ -469,8 +473,9 @@ async function extensionsPage(live) {
 async function reposPage(live) {
   const all = await server('repos')
   if (!live()) return
-  view.innerHTML = `<div class="pad stack" style="max-width:760px">${browseHead('repos')}<p>Riwaq comes without repositories. Repositories and their extensions are made by other people, so only add ones you trust.</p><form class="row"><input name="url" class="grow" placeholder="https://" aria-label="Repository address" required><button class="btn pri">Add</button></form><p id="err" role="alert"></p><ul class="list">${all.map((r, i) => `<li><span class="grow" style="padding:12px 4px;overflow-wrap:anywhere"><b>${esc(r.name)}</b><small>${esc(r.url)}</small></span><button class="btn" data-rm="${i}">Remove</button></li>`).join('')}</ul></div>`
-  $('form', view).onsubmit = async (e) => { e.preventDefault(); const b = $('form button', view); b.disabled = true; $('#err').textContent = ''; try { const r = await server('addRepo', e.target.url.value.trim()); toast(`${r.name} added`); if (live()) location.hash = 'browse/extensions' } catch (x) { b.disabled = false; $('#err').textContent = x.message } }
+  view.innerHTML = `<div class="pad stack" style="max-width:760px">${browseHead('repos')}<p>Riwaq comes without repositories. Repositories and their extensions are made by other people, so only add ones you trust.</p><form class="row"><input name="url" class="grow" placeholder="https://" aria-label="Repository address" required><button class="btn pri">Add</button></form><p id="err" role="alert"></p><ul class="list">${all.map((r, i) => `<li><span class="grow" style="padding:12px 4px;overflow-wrap:anywhere"><b>${esc(r.name)}</b><small>${esc(r.url)}</small></span>${r.failed ? `<button class="btn" data-retry="${i}">Try again</button>` : ''}<button class="btn" data-rm="${i}">Remove</button></li>`).join('')}</ul></div>`
+  view.querySelectorAll('[data-retry]').forEach((b) => { b.onclick = () => { $('form', view).url.value = all[+b.dataset.retry].url; $('form', view).requestSubmit() } })
+  $('form', view).onsubmit = async (e) => { e.preventDefault(); const b = $('form button', view); b.disabled = true; $('#err').textContent = 'Loading the repository'; try { const r = await server('addRepo', e.target.url.value.trim()); toast(`${r.name} added`); if (live()) location.hash = 'browse/extensions' } catch (x) { b.disabled = false; $('#err').textContent = `This repository could not be loaded, so nothing was added. ${x.message}` } }
   view.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = async () => { b.disabled = true; try { await server('removeRepo', all[+b.dataset.rm].url); if (live()) route() } catch (x) { b.disabled = false; toast(x.message) } } })
 }
 function connectForm(problem) {

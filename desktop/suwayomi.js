@@ -43,10 +43,10 @@ function createClient({ url, user, pass }, fetch) {
   }
 
   const MANGA = 'id title thumbnailUrl unreadCount inLibrary'
-  const EXTENSION = 'pkgName name lang versionName iconUrl isNsfw isInstalled hasUpdate isObsolete'
+  const EXTENSION = 'pkgName name lang versionName iconUrl contentWarning isInstalled hasUpdate isObsolete'
   const CHAPTERS = 'chapters{nodes{id name chapterNumber sourceOrder isRead lastPageRead pageCount}}'
   const manga = (m) => ({ id: m.id, name: m.title, cover: local(m.thumbnailUrl), unread: m.unreadCount, saved: m.inLibrary })
-  const extension = (e) => ({ id: e.pkgName, name: e.name, lang: e.lang, version: e.versionName, icon: local(e.iconUrl), adult: e.isNsfw, installed: e.isInstalled, update: e.hasUpdate, old: e.isObsolete })
+  const extension = (e) => ({ id: e.pkgName, name: e.name, lang: e.lang, version: e.versionName, icon: local(e.iconUrl), adult: e.contentWarning === 'NSFW', installed: e.isInstalled, update: e.hasUpdate, old: e.isObsolete })
   const repo = (r) => ({ name: r.name, url: r.indexUrl })
 
   return {
@@ -81,8 +81,8 @@ function createClient({ url, user, pass }, fetch) {
     setLibrary: async (id, saved) => { await ask('mutation($id:Int!,$saved:Boolean!){updateManga(input:{id:$id,patch:{inLibrary:$saved}}){manga{id}}}', { id, saved: !!saved }) },
 
     // Source 0 is the folder of Suwayomi itself. Riwaq has its own page for files.
-    sources: async () => (await ask('{sources{nodes{id name lang displayName iconUrl isNsfw supportsLatest}}}')).sources.nodes.filter((s) => s.id !== '0')
-      .map((s) => ({ id: s.id, name: s.name, lang: s.lang, title: s.displayName, icon: local(s.iconUrl), adult: s.isNsfw, latest: s.supportsLatest })),
+    sources: async () => (await ask('{sources{nodes{id name lang displayName iconUrl contentWarning supportsLatest}}}')).sources.nodes.filter((s) => s.id !== '0')
+      .map((s) => ({ id: s.id, name: s.name, lang: s.lang, title: s.displayName, icon: local(s.iconUrl), adult: s.contentWarning === 'NSFW', latest: s.supportsLatest })),
 
     async browse(source, type, page, query) {
       const r = (await ask(`mutation($input:FetchSourceMangaInput!){fetchSourceManga(input:$input){hasNextPage mangas{${MANGA}}}}`, { input: { source: String(source), type, page, ...(type === 'SEARCH' && { query }) } })).fetchSourceManga
@@ -99,7 +99,12 @@ function createClient({ url, user, pass }, fetch) {
       if (!worked) throw new Error(`Suwayomi could not ${{ install: 'install', update: 'update', uninstall: 'remove' }[action]} this extension.`)
     },
 
-    repos: async () => (await ask('{extensionStores{nodes{name indexUrl}}}')).extensionStores.nodes.map(repo),
+    // Suwayomi keeps an address that it could not load in its settings, and says nothing about it
+    async repos() {
+      const wanted = await ask('{settings{extensionRepos}}').then((d) => d.settings.extensionRepos, () => [])
+      const loaded = (await ask('{extensionStores{nodes{name indexUrl}}}')).extensionStores.nodes.map(repo), known = new Set(loaded.map((r) => r.url))
+      return [...loaded, ...wanted.filter((url) => !known.has(url)).map((url) => ({ name: 'Could not be loaded', url, failed: true }))]
+    },
     addRepo: async (address) => {
       if (!/^https:\/\/\S+$/i.test(address)) throw new Error('A repository address starts with https://')
       return repo((await ask('mutation($url:String!){addExtensionStore(input:{indexUrl:$url}){extensionStore{name indexUrl}}}', { url: address })).addExtensionStore.extensionStore)
