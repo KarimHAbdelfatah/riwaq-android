@@ -56,5 +56,8 @@ class IslamStore(
         }
     }
 
+    /** Larger cities first. */
+    suspend fun cities(): List<City> = withContext(Dispatchers.IO) { City.parse(read("cities.txt")) }
+
     private fun read(name: String) = context.assets.open("islam/$name").bufferedReader().use { it.readText() }
 }

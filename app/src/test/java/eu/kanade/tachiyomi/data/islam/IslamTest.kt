@@ -57,4 +57,13 @@ class IslamTest {
         chapters.all { chapter -> chapter.items.all { it.count > 0 && it.text.isNotBlank() } && chapter.english.isNotBlank() } shouldBe true
         File("src/main/assets/islam/names.txt").readLines().size shouldBe 99
     }
+
+    @Test
+    fun `finds cities without internet`() {
+        val cities = City.parse(File("src/main/assets/islam/cities.txt").readText())
+        City.search(cities, "cairo").first().country shouldBe "EG"
+        City.search(cities, "berl").first().let { it.name to it.country } shouldBe ("Berlin" to "DE")
+        City.nearest(cities, 52.5, 13.4)?.country shouldBe "DE"
+        City.nearest(cities, 0.0, -30.0) shouldBe null
+    }
 }

@@ -44,6 +44,7 @@ import androidx.core.content.getSystemService
 import androidx.core.location.LocationManagerCompat
 import androidx.core.os.CancellationSignal
 import com.batoulapps.adhan2.CalculationMethod
+import eu.kanade.tachiyomi.data.islam.City
 import eu.kanade.tachiyomi.data.islam.IslamStore
 import eu.kanade.tachiyomi.data.islam.Place
 import eu.kanade.tachiyomi.data.islam.Prayer
@@ -70,7 +71,7 @@ fun PrayerSettingsScreen(store: IslamStore, onBack: () -> Unit) {
     val alerts by store.alerts.changes().collectAsState(store.alerts.get())
     val reminders by store.azkarReminders.changes().collectAsState(store.azkarReminders.get())
     var query by remember { mutableStateOf("") }
-    var found by remember { mutableStateOf<List<Address>>(emptyList()) }
+    var found by remember { mutableStateOf<List<City>>(emptyList()) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val notFound = stringResource(MR.strings.riwaq_prayer_not_found)
@@ -97,8 +98,12 @@ fun PrayerSettingsScreen(store: IslamStore, onBack: () -> Unit) {
             if (here == null) {
                 message = noLocation
             } else {
-                val address = withContext(Dispatchers.IO) { reverse(context, here) }
-                choose(Place(here.latitude, here.longitude, address?.town() ?: "%.2f, %.2f".format(Locale.US, here.latitude, here.longitude)), address?.countryCode)
+                val cities = store.cities()
+                val city = withContext(Dispatchers.IO) {
+                    reverse(context, here) ?: City.nearest(cities, here.latitude, here.longitude)
+                }
+                val name = city?.name ?: "%.2f, %.2f".format(Locale.US, here.latitude, here.longitude)
+                choose(Place(here.latitude, here.longitude, name), city?.country)
             }
             busy = false
         }
@@ -137,7 +142,9 @@ fun PrayerSettingsScreen(store: IslamStore, onBack: () -> Unit) {
                         onClick = {
                             scope.launch {
                                 busy = true
-                                found = withContext(Dispatchers.IO) { search(context, query) }
+                                val cities = store.cities()
+                                found = withContext(Dispatchers.Default) { City.search(cities, query) }
+                                    .ifEmpty { withContext(Dispatchers.IO) { search(context, query) } }
                                 message = if (found.isEmpty()) notFound else null
                                 busy = false
                             }
@@ -145,11 +152,10 @@ fun PrayerSettingsScreen(store: IslamStore, onBack: () -> Unit) {
                     ) { Text(stringResource(MR.strings.action_search)) }
                 }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
-                found.forEach { address ->
-                    val name = listOfNotNull(address.town(), address.countryName).joinToString(", ")
+                found.forEach { city ->
                     Text(
-                        name,
-                        modifier = Modifier.fillMaxWidth().clickable { choose(Place(address.latitude, address.longitude, name), address.countryCode) }.padding(vertical = 14.dp),
+                        city.label,
+                        modifier = Modifier.fillMaxWidth().clickable { choose(Place(city.latitude, city.longitude, city.name), city.country) }.padding(vertical = 14.dp),
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 }
@@ -222,6 +228,8 @@ fun PrayerSettingsScreen(store: IslamStore, onBack: () -> Unit) {
     }
 }
 
+private const val RECENT = 6 * 60 * 60 * 1000L
+
 private val METHOD_NAMES = mapOf(
     CalculationMethod.MUSLIM_WORLD_LEAGUE to "Muslim World League, رابطة العالم الإسلامي",
     CalculationMethod.EGYPTIAN to "Egypt, الهيئة المصرية العامة للمساحة",
@@ -260,23 +268,32 @@ private fun RadioRow(title: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-private fun Address.town(): String? = locality ?: subAdminArea ?: adminArea ?: featureName
+private fun Address.toCity(): City? {
+    if (!hasLatitude() || !hasLongitude()) return null
+    return City(locality ?: subAdminArea ?: adminArea ?: featureName ?: return null, countryCode ?: return null, latitude, longitude)
+}
+
+/** For small places, and names in Arabic. */
+@Suppress("DEPRECATION")
+private fun search(context: Context, query: String): List<City> =
+    runCatching { Geocoder(context).getFromLocationName(query, 5) }.getOrNull().orEmpty().mapNotNull { it.toCity() }
 
 @Suppress("DEPRECATION")
-private fun search(context: Context, query: String): List<Address> =
-    runCatching { Geocoder(context).getFromLocationName(query, 5) }.getOrNull().orEmpty().filter { it.hasLatitude() && it.hasLongitude() }
-
-@Suppress("DEPRECATION")
-private fun reverse(context: Context, location: Location): Address? =
-    runCatching { Geocoder(context).getFromLocation(location.latitude, location.longitude, 1) }.getOrNull()?.firstOrNull()
+private fun reverse(context: Context, location: Location): City? =
+    runCatching { Geocoder(context).getFromLocation(location.latitude, location.longitude, 1) }.getOrNull()?.firstOrNull()?.toCity()
 
 /** The approximate location is enough, prayer times change by seconds within a city. */
 @SuppressLint("MissingPermission")
 private suspend fun currentLocation(context: Context): Location? {
     val manager = context.getSystemService<LocationManager>() ?: return null
+    // A place from the last hours is good enough, and is there at once
+    manager.allProviders.mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
+        .maxByOrNull { it.time }
+        ?.takeIf { System.currentTimeMillis() - it.time < RECENT }
+        ?.let { return it }
     val providers = manager.getProviders(true).filter { it != LocationManager.PASSIVE_PROVIDER && it != LocationManager.GPS_PROVIDER }
     for (provider in providers) {
-        val location = withTimeoutOrNull(15_000) {
+        val location = withTimeoutOrNull(8_000) {
             suspendCancellableCoroutine { continuation ->
                 val signal = CancellationSignal()
                 continuation.invokeOnCancellation { signal.cancel() }
