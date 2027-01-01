@@ -210,7 +210,7 @@ class AnilistApi(
 
     companion object {
         // Public client ID of the AniList app whose redirect URL is riwaq://anilist-auth
-        private const val CLIENT_ID = ""
+        private const val CLIENT_ID = "62553"
 
         val isLoginConfigured = CLIENT_ID.isNotEmpty()
 
