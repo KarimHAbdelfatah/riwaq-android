@@ -3,6 +3,7 @@ name: Build Riwaq
 on:
   push:
     branches: [riwaq-app]
+    paths-ignore: ['desktop/**', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
 concurrency:

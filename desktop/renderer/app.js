@@ -1,0 +1,400 @@
+'use strict'
+{
+const $ = (s, root = document) => root.querySelector(s), view = $('#view'), stage = $('#stage'), dlg = $('#dlg')
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const https = (u) => (/^https?:\/\//i.test(u ?? '') ? u : '')
+const collator = new Intl.Collator(undefined, { numeric: true })
+let saved = {}, me = null, anime = false
+const keep = (key) => riwaq.save(key, saved[key])
+
+let toastTimer
+function toast(message, label, action) {
+  clearTimeout(toastTimer)
+  $('#toast').innerHTML = `<div><span>${esc(message)}</span>${label ? `<button>${esc(label)}</button>` : ''}</div>`
+  if (label) $('#toast button').onclick = () => { $('#toast').innerHTML = ''; action() }
+  else toastTimer = setTimeout(() => { $('#toast').innerHTML = '' }, 4500)
+}
+
+/* ---------- AniList ---------- */
+const M = 'id type title{userPreferred} coverImage{large} bannerImage chapters episodes averageScore status format'
+const E = 'id status progress score(format:POINT_100) updatedAt'
+class Offline extends Error {}
+async function gql(query, variables = {}) {
+  const r = await riwaq.gql(query, variables)
+  if (r.error) throw r.offline ? new Offline(r.error) : new Error(r.error)
+  return r.data
+}
+const isAnime = (m) => m.type === 'ANIME', total = (m) => (isAnime(m) ? m.episodes : m.chapters), type = () => (anime ? 'ANIME' : 'MANGA')
+const STATUS = (a) => ({ CURRENT: a ? 'Watching' : 'Reading', PLANNING: a ? 'Plan to watch' : 'Plan to read', COMPLETED: 'Completed', PAUSED: 'On hold', DROPPED: 'Dropped', REPEATING: a ? 'Rewatching' : 'Rereading' })
+const lists = {}
+async function getList(kind = type(), fresh) {
+  if (!lists[kind] || fresh) {
+    const d = await gql(`query($id:Int,$t:MediaType){MediaListCollection(userId:$id,type:$t){lists{entries{${E} media{${M}}}}}}`, { id: me.id, t: kind })
+    const seen = new Map()
+    for (const l of d.MediaListCollection.lists) for (const e of l.entries) seen.set(e.media.id, e)
+    lists[kind] = [...seen.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  }
+  return lists[kind]
+}
+async function saveEntry(mediaId, v) {
+  const d = await gql(`mutation($mediaId:Int,$status:MediaListStatus,$progress:Int,$scoreRaw:Int){SaveMediaListEntry(mediaId:$mediaId,status:$status,progress:$progress,scoreRaw:$scoreRaw){${E}}}`, { mediaId, ...v })
+  delete lists.ANIME; delete lists.MANGA
+  return d.SaveMediaListEntry
+}
+/** Finished files only ever move AniList forward. */
+async function advance(mediaId, number) {
+  const m = (await gql(`query($id:Int){Media(id:$id){type chapters episodes mediaListEntry{${E}}}}`, { id: mediaId })).Media, cur = m.mediaListEntry
+  if (cur && (cur.status === 'COMPLETED' || cur.progress >= number)) return false
+  await saveEntry(mediaId, { progress: number, status: total(m) && number >= total(m) ? 'COMPLETED' : cur?.status === 'REPEATING' ? 'REPEATING' : 'CURRENT' })
+  return true
+}
+let sending = false
+async function sendPending() {
+  if (!me || sending) return
+  sending = true
+  for (const [id, number] of Object.entries(saved.pending)) {
+    try {
+      if (await advance(+id, number)) toast(`AniList updated to ${number}`)
+      if (saved.pending[id] === number) delete saved.pending[id]
+    } catch (e) {
+      if (!(e instanceof Offline)) { delete saved.pending[id]; toast(e.message) } else { toast('Saved. AniList will update when you are back online.'); break }
+    }
+  }
+  keep('pending'); sending = false
+}
+addEventListener('online', sendPending)
+
+/* ---------- library on this computer ---------- */
+const scans = {}
+const scan = async (kind, fresh) => (scans[kind] && !fresh ? scans[kind] : (scans[kind] = await riwaq.scan(kind)))
+const fileUrl = (kind, key) => `/files/${kind}/` + key.split('/').map(encodeURIComponent).join('/')
+const mark = (kind, key) => saved.progress[`${kind}:${key}`] ?? {}
+const setMark = (kind, key, v) => { saved.progress[`${kind}:${key}`] = v; keep('progress') }
+function finished(kind, series, item) {
+  setMark(kind, item.key, { done: true })
+  const link = saved.links[`${kind}:${series.name}`], number = Math.floor(item.number ?? 0)
+  if (!link || number < 1) return
+  saved.pending[link.id] = Math.max(number, saved.pending[link.id] ?? 0); keep('pending'); sendPending()
+}
+const plainTitle = (s) => (s ?? '').replace(/\([^)]*\)|\[[^\]]*]/g, ' ').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+async function autoLink(kind, series) {
+  for (const s of series) {
+    const key = `${kind}:${s.name}`, wanted = plainTitle(s.name)
+    if (!me || key in saved.links || !wanted) continue
+    try {
+      const d = await gql('query($s:String,$t:MediaType){Page(perPage:15){media(type:$t,search:$s,sort:SEARCH_MATCH){id title{userPreferred romaji english native} synonyms coverImage{large}}}}', { s: s.name, t: kind.toUpperCase() })
+      const hit = d.Page.media.filter((m) => [...Object.values(m.title), ...m.synonyms].some((t) => plainTitle(t) === wanted))
+      // null remembers that there was no clear match
+      saved.links[key] = hit.length === 1 ? { id: hit[0].id, title: hit[0].title.userPreferred, cover: hit[0].coverImage.large } : null
+    } catch { break }
+  }
+  keep('links')
+}
+
+/* ---------- pieces ---------- */
+const img = (u, t) => (https(u) ? `<img src="${esc(u)}" alt="" loading="lazy">` : `<div class="noimg">${esc(t)}</div>`)
+const prog = (e, m) => `${e.progress}${total(m) ? ` of ${total(m)}` : ''} ${isAnime(m) ? 'watched' : 'read'}`
+const card = (m, sub) => `<a class="card" href="#media/${+m.id}">${img(m.coverImage?.large, m.title.userPreferred)}<b>${esc(m.title.userPreferred)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</a>`
+const rail = (title, html) => (html ? `<section><h2>${esc(title)}</h2><div class="rail">${html}</div></section>` : '')
+const fail = (m) => `<div class="empty"><p>${esc(m)}</p><button class="btn" data-act="again">Try again</button></div>`
+const loading = '<div class="empty"><p class="mute">Loading</p></div>'
+const toggle = () => `<div class="row"><button class="btn" data-act="manga" aria-pressed="${!anime}">Manga</button><button class="btn" data-act="anime" aria-pressed="${anime}">Anime</button></div>`
+const needLogin = () => '<div class="empty"><h1>Log in to AniList</h1><p>Your lists, progress and alerts come from your AniList account. Your browser opens, and after you approve it you come back here.</p><button class="btn pri" data-act="login">Log in with AniList</button></div>'
+function hero(m, e, tag = 'a') {
+  return `<${tag} class="hero"${tag === 'a' ? ` href="#media/${+m.id}"` : ''}><div class="bg${m.bannerImage ? '' : ' blur'}"></div>${img(m.coverImage?.large, '')}<div class="grow"><h1>${esc(m.title.userPreferred)}</h1>${e ? `<p>${esc(prog(e, m))}</p>${total(m) ? `<div class="bar"><i style="width:${Math.min(100, e.progress / total(m) * 100)}%"></i></div>` : ''}` : ''}</div></${tag}>`
+}
+function paintHero(m) { const u = https(m.bannerImage || m.coverImage?.large); if (u) $('.hero .bg').style.backgroundImage = `url("${encodeURI(u).replace(/"/g, '%22')}")` }
+
+/* ---------- screens ---------- */
+const NAV = { home: 'Home', list: 'My list', discover: 'Discover', calendar: 'Airing calendar', manga: 'Manga files', videos: 'Videos', profile: 'Profile', settings: 'Settings' }
+const pages = {}
+let turn = 0, heroTimer
+pages.home = async (live) => {
+  if (!me) { view.innerHTML = needLogin(); return }
+  view.innerHTML = loading
+  const list = await getList(type(), true)
+  const shelf = 'type:$t,isAdult:false,format_not_in:[NOVEL,MUSIC]'
+  const d = await gql(`query($t:MediaType){trending:Page(perPage:25){media(${shelf},sort:TRENDING_DESC){${M}}} popular:Page(perPage:25){media(${shelf},status:RELEASING,sort:POPULARITY_DESC){${M}}} top:Page(perPage:25){media(${shelf},sort:SCORE_DESC){${M}}}}`, { t: type() })
+  if (!live()) return
+  const cur = list.filter((e) => e.status === 'CURRENT' || e.status === 'REPEATING'), plan = list.filter((e) => e.status === 'PLANNING')
+  const heroes = (cur.length ? cur : d.trending.media.map((media) => ({ media }))).slice(0, 5)
+  const shelves = (x) => x.media.map((m) => card(m)).join('')
+  view.innerHTML = `<div id="hero"></div><div class="pad" style="padding-top:18px">${toggle()}</div>${rail(STATUS(anime).CURRENT, cur.map((e) => card(e.media, prog(e, e.media))).join(''))}${rail(STATUS(anime).PLANNING, plan.slice(0, 40).map((e) => card(e.media)).join(''))}${rail('Trending on AniList', shelves(d.trending))}${rail('Popular right now', shelves(d.popular))}${rail('Top rated', shelves(d.top))}`
+  let i = 0
+  const show = () => { const h = heroes[i++ % heroes.length]; $('#hero').innerHTML = hero(h.media, h.status ? h : null); paintHero(h.media) }
+  if (heroes.length) { show(); if (heroes.length > 1) heroTimer = setInterval(() => { if (!document.hidden && !$('#hero').matches(':hover,:focus-within')) show() }, 7000) }
+}
+let tab = 'CURRENT', order = 'updated', filter = ''
+const ORDERS = { updated: ['Last updated', (a, b) => b.updatedAt - a.updatedAt], title: ['Title', (a, b) => collator.compare(a.media.title.userPreferred, b.media.title.userPreferred)], score: ['Your score', (a, b) => b.score - a.score], progress: ['Progress', (a, b) => b.progress - a.progress] }
+pages.list = async (live) => {
+  if (!me) { view.innerHTML = needLogin(); return }
+  view.innerHTML = loading
+  const all = await getList()
+  if (!live()) return
+  view.innerHTML = `<div class="pad stack"><div class="row between"><h1>My ${anime ? 'anime' : 'manga'} list</h1>${toggle()}</div><div class="row">${Object.entries(STATUS(anime)).map(([k, v]) => `<button class="btn" data-tab="${k}" aria-pressed="${k === tab}">${v} (${all.filter((e) => e.status === k).length})</button>`).join('')}</div><div class="row"><input id="filter" class="grow" placeholder="Filter by title" aria-label="Filter by title" value="${esc(filter)}"><select id="order" aria-label="Sort by">${Object.entries(ORDERS).map(([k, v]) => `<option value="${k}"${k === order ? ' selected' : ''}>${v[0]}</option>`).join('')}</select></div></div><div class="grid" id="grid"></div>`
+  const draw = () => {
+    const shown = all.filter((e) => e.status === tab && e.media.title.userPreferred.toLowerCase().includes(filter.trim().toLowerCase())).sort(ORDERS[order][1])
+    $('#grid').innerHTML = shown.map((e) => card(e.media, prog(e, e.media))).join('') || '<p class="mute">Nothing in this list.</p>'
+  }
+  draw()
+  $('#filter').oninput = (e) => { filter = e.target.value; draw() }
+  $('#order').onchange = (e) => { order = e.target.value; draw() }
+  view.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; view.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw() } })
+}
+const SORTS = { TRENDING_DESC: 'Trending', POPULARITY_DESC: 'Popular', SCORE_DESC: 'Top rated', START_DATE_DESC: 'Newest' }
+const GENRES = ['Action', 'Adventure', 'Comedy', 'Drama', 'Fantasy', 'Horror', 'Mahou Shoujo', 'Mecha', 'Music', 'Mystery', 'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller']
+let sort = 'TRENDING_DESC', genre = '', search = ''
+const browse = (v) => gql(`query($p:Int,$t:MediaType,$s:String,$g:String,$o:[MediaSort]){Page(page:$p,perPage:40){pageInfo{hasNextPage} media(type:$t,isAdult:false,format_not_in:[NOVEL,MUSIC],search:$s,genre:$g,sort:$o){${M}}}}`, v)
+pages.discover = async (live) => {
+  view.innerHTML = `<div class="pad stack"><div class="row between"><h1>Discover</h1>${toggle()}</div><form class="row" id="find"><input name="q" class="grow" type="search" placeholder="Search AniList" aria-label="Search AniList" value="${esc(search)}"><select name="g" aria-label="Genre"><option value="">All genres</option>${GENRES.map((g) => `<option${g === genre ? ' selected' : ''}>${g}</option>`).join('')}</select><button class="btn pri">Search</button></form><div class="row">${Object.entries(SORTS).map(([k, v]) => `<button class="btn" data-sort="${k}" aria-pressed="${!search && k === sort}">${v}</button>`).join('')}</div></div><div class="grid" id="grid"></div><div class="pad" id="foot">Loading</div>`
+  $('#find').onsubmit = (e) => { e.preventDefault(); search = e.target.q.value.trim(); genre = e.target.g.value; route() }
+  $('#find').g.onchange = (e) => { genre = e.target.value; route() }
+  view.querySelectorAll('[data-sort]').forEach((b) => { b.onclick = () => { sort = b.dataset.sort; search = ''; route() } })
+  let p = 1
+  const more = async () => {
+    const foot = $('#foot')
+    try {
+      const d = await browse({ p, t: type(), s: search || undefined, g: genre || undefined, o: [search ? 'SEARCH_MATCH' : sort] })
+      if (!live()) return
+      $('#grid').insertAdjacentHTML('beforeend', d.Page.media.map((m) => card(m, m.averageScore ? `${m.averageScore}%` : '')).join(''))
+      foot.innerHTML = d.Page.pageInfo.hasNextPage ? '<button class="btn">Show more</button>' : p === 1 && !d.Page.media.length ? 'Nothing found.' : ''
+      p++
+    } catch (e) { if (!live()) return; foot.innerHTML = `<p>${esc(e.message)}</p><button class="btn">Try again</button>` }
+    const b = $('button', foot); if (b) b.onclick = () => { b.disabled = true; more() }
+  }
+  await more()
+}
+let day = 0, mine = true
+pages.calendar = async (live) => {
+  const date = (i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d }
+  const head = `<div class="pad stack"><h1>Airing calendar</h1><div class="row">${Array.from({ length: 7 }, (_, i) => `<button class="btn" data-day="${i}" aria-pressed="${i === day}">${i ? date(i).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : 'Today'}</button>`).join('')}</div>${me ? `<div class="row"><button class="btn" data-mine="1" aria-pressed="${mine}">My list</button><button class="btn" data-mine="" aria-pressed="${!mine}">All anime</button></div>` : ''}</div>`
+  const wire = () => { view.querySelectorAll('[data-day]').forEach((b) => { b.onclick = () => { day = +b.dataset.day; route() } }); view.querySelectorAll('[data-mine]').forEach((b) => { b.onclick = () => { mine = !!b.dataset.mine; route() } }) }
+  view.innerHTML = head + loading; wire()
+  const ids = me && mine ? (await getList('ANIME')).filter((e) => ['CURRENT', 'REPEATING', 'PLANNING'].includes(e.status)).map((e) => e.media.id) : undefined
+  const items = []
+  if (!ids || ids.length) for (let p = 1; p <= 3; p++) {
+    const d = await gql(`query($p:Int,$a:Int,$b:Int,$ids:[Int]){Page(page:$p,perPage:50){pageInfo{hasNextPage} airingSchedules(airingAt_greater:$a,airingAt_lesser:$b,mediaId_in:$ids,sort:TIME){airingAt episode media{${M} isAdult}}}}`, { p, a: date(day) / 1000 - 1, b: date(day + 1) / 1000, ids })
+    items.push(...d.Page.airingSchedules.filter((x) => x.media && !x.media.isAdult))
+    if (!d.Page.pageInfo.hasNextPage) break
+  }
+  if (!live()) return
+  view.innerHTML = head + '<div style="margin-top:18px">' + (items.map((x) => `<a class="air" href="#media/${+x.media.id}"><time class="${x.airingAt * 1000 < Date.now() ? 'mute' : ''}">${new Date(x.airingAt * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>${img(x.media.coverImage?.large, '')}<span><b>${esc(x.media.title.userPreferred)}</b><br><span class="mute">Episode ${+x.episode}</span></span></a>`).join('') || '<p class="pad mute">No episodes on this day.</p>') + '</div>'; wire()
+}
+pages.profile = async (live) => {
+  if (!me) { view.innerHTML = needLogin(); return }
+  view.innerHTML = loading
+  const S = 'count meanScore statuses{status count} genres(limit:6,sort:COUNT_DESC){genre count}'
+  const v = (await gql(`{Viewer{id name avatar{large} bannerImage siteUrl favourites{anime(perPage:25){nodes{${M}}} manga(perPage:25){nodes{${M}}}} statistics{anime{${S} episodesWatched minutesWatched} manga{${S} chaptersRead volumesRead}}}}`)).Viewer
+  if (!live()) return
+  const s = v.statistics[anime ? 'anime' : 'manga'], names = STATUS(anime)
+  const row = (n, c) => `<div class="count"><span>${esc(n)}</span><div class="bar"><i style="width:${s.count ? c / s.count * 100 : 0}%"></i></div><b>${+c}</b></div>`
+  view.innerHTML = `${hero({ title: { userPreferred: v.name }, coverImage: v.avatar, bannerImage: v.bannerImage }, null, 'div')}<div class="pad stack"><div class="row between">${toggle()}<button class="btn" data-url="${esc(https(v.siteUrl))}">View on AniList</button></div><div class="stats">${[[s.count, anime ? 'Anime' : 'Manga'], anime ? [s.episodesWatched, 'Episodes watched'] : [s.chaptersRead, 'Chapters read'], anime ? [Math.round(s.minutesWatched / 1440), 'Days watched'] : [s.volumesRead, 'Volumes read'], [`${s.meanScore}%`, 'Mean score']].map(([n, l]) => `<div><b>${esc(n)}</b>${l}</div>`).join('')}</div><div>${s.statuses.map((x) => row(names[x.status] ?? x.status, x.count)).join('')}</div>${s.genres.length ? `<h2>Top genres</h2><div>${s.genres.map((x) => row(x.genre, x.count)).join('')}</div>` : ''}</div>${rail('Favourites', v.favourites[anime ? 'anime' : 'manga'].nodes.map((m) => card(m)).join(''))}`
+  paintHero({ bannerImage: v.bannerImage, coverImage: v.avatar })
+}
+const plainText = (h) => new DOMParser().parseFromString(String(h || '').replace(/<br\s*\/?>/gi, '\n'), 'text/html').body.textContent.replace(/\n{3,}/g, '\n\n').trim()
+const embed = (link) => {
+  try {
+    const u = new URL(link), yt = /^(www\.|m\.)?youtube\.com$/.test(u.hostname), ok = (x) => x && /^[\w-]{6,64}$/.test(x) && x
+    const l = yt && ok(u.searchParams.get('list')), v = ok(yt ? u.searchParams.get('v') : u.hostname === 'youtu.be' ? u.pathname.slice(1) : null)
+    return l ? `https://www.youtube.com/embed/videoseries?list=${l}&rel=0` : v ? `https://www.youtube.com/embed/${v}?rel=0` : null
+  } catch { return null }
+}
+let askAfter = null
+pages.media = async (live, id) => {
+  view.innerHTML = loading
+  const m = (await gql(`query($id:Int){Media(id:$id){${M} description genres siteUrl startDate{year} nextAiringEpisode{episode airingAt} externalLinks{url site type language} streamingEpisodes{title thumbnail url site} mediaListEntry{${E}} characters(sort:[ROLE,RELEVANCE],perPage:15){nodes{name{userPreferred} image{large}}} relations{nodes{${M} isAdult}} recommendations(sort:RATING_DESC,perPage:15){nodes{mediaRecommendation{${M} isAdult}}}}}`, { id: +id })).Media
+  if (!live()) return
+  const a = isAnime(m), names = STATUS(a), links = (m.externalLinks ?? []).filter((l) => l.type === 'STREAMING' && https(l.url))
+  const episodes = (m.streamingEpisodes ?? []).filter((x) => https(x.url)).sort((x, y) => collator.compare(x.title, y.title))
+  const kind = a ? 'anime' : 'manga', local = Object.entries(saved.links).find(([k, l]) => l?.id === m.id && k.startsWith(kind + ':'))?.[0].slice(kind.length + 1)
+  const entry = m.mediaListEntry
+  const draw = () => {
+    const e = m.mediaListEntry
+    view.innerHTML = `${hero(m, null, 'div')}<div class="detail"><div class="stack">${local ? `<a class="btn pri" href="#${a ? 'videos' : 'manga'}/${encodeURIComponent(local)}">${a ? 'Play from this computer' : 'Read from this computer'}</a>` : ''}
+    ${me ? `<div class="step"><button class="btn" id="dn" aria-label="One less"${e?.progress ? '' : ' disabled'}>−</button><b>${e?.progress ?? 0}${total(m) ? ` of ${total(m)}` : ''}</b><button class="btn" id="up" aria-label="One more">+</button></div><select id="st" aria-label="Status"><option value="">Not on your list</option>${Object.entries(names).map(([k, v]) => `<option value="${k}"${e?.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select><select id="sc" aria-label="Your score"><option value="0">No score</option>${Array.from({ length: 20 }, (_, i) => 100 - i * 5).map((n) => `<option value="${n}"${e && Math.round(e.score / 5) * 5 === n ? ' selected' : ''}>${n / 10} out of 10</option>`).join('')}</select>` : '<button class="btn pri" data-act="login">Log in to track this</button>'}
+    ${m.nextAiringEpisode ? `<p><b>Episode ${+m.nextAiringEpisode.episode}</b><br>${new Date(m.nextAiringEpisode.airingAt * 1000).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>` : ''}
+    <p class="mute">${esc([m.averageScore && `${m.averageScore}%`, { RELEASING: 'Ongoing', FINISHED: 'Finished', HIATUS: 'On hiatus', CANCELLED: 'Cancelled', NOT_YET_RELEASED: 'Not out yet' }[m.status], m.startDate?.year].filter(Boolean).join(', '))}</p></div>
+    <div class="stack">${links.length ? `<h2>${a ? 'Watch' : 'Read'} officially</h2><div class="row">${links.map((l) => `<button class="btn" data-official="${esc(l.url)}">${esc([l.site, l.language].filter(Boolean).join(', '))}</button>`).join('')}</div>` : ''}<p class="desc">${esc(plainText(m.description))}</p><p class="mute">${esc((m.genres ?? []).join(', '))}</p><div><button class="btn" data-url="${esc(https(m.siteUrl))}">View on AniList</button></div></div></div>
+    ${episodes.length ? `<section><h2>Official episodes</h2><div class="rail wide">${episodes.map((x) => `<button class="card wide" data-official="${esc(x.url)}">${img(x.thumbnail, x.title)}<b>${esc(x.title)}</b><small>${esc(x.site)}</small></button>`).join('')}</div></section>` : ''}
+    ${rail('Characters', (m.characters?.nodes ?? []).map((c) => `<div class="card" style="cursor:default">${img(c.image?.large, '')}<b>${esc(c.name.userPreferred)}</b></div>`).join(''))}${rail('Related', (m.relations?.nodes ?? []).filter((x) => !x.isAdult).map((x) => card(x)).join(''))}${rail('Recommendations', (m.recommendations?.nodes ?? []).map((n) => n.mediaRecommendation).filter((x) => x && !x.isAdult && x.type === m.type).map((x) => card(x)).join(''))}`
+    paintHero(m)
+    const store = async (v) => { view.querySelectorAll('.step button,select').forEach((x) => { x.disabled = true }); try { m.mediaListEntry = await saveEntry(m.id, v) } catch (x) { toast(x.message) } if (live()) { const y = view.scrollTop; draw(); view.scrollTop = y } }
+    const to = (n) => store({ progress: n, status: total(m) && n >= total(m) ? 'COMPLETED' : e?.status === 'REPEATING' ? 'REPEATING' : 'CURRENT' })
+    if (me) { $('#up').onclick = () => to((e?.progress ?? 0) + 1); $('#dn').onclick = () => to(e.progress - 1); $('#st').onchange = (x) => (x.target.value ? store({ status: x.target.value }) : draw()); $('#sc').onchange = (x) => store({ scoreRaw: +x.target.value, ...(e ? {} : { status: 'PLANNING' }) }) }
+    view.querySelectorAll('[data-official]').forEach((b) => { b.onclick = () => {
+      const url = b.dataset.official, ask = me && (() => progressDialog(a, (m.mediaListEntry?.progress ?? 0) + 1, to))
+      if (embed(url)) playOfficial(url, m.title.userPreferred, ask); else { riwaq.openUrl(url); askAfter = ask && { ask, at: Date.now(), hash: location.hash } }
+    } })
+  }
+  draw()
+}
+addEventListener('focus', () => { const x = askAfter; if (!x || Date.now() - x.at < 20000) return; askAfter = null; if (x.hash === location.hash) x.ask() })
+function progressDialog(a, suggested, save) {
+  dlg.innerHTML = `<form class="stack"><h2>Which ${a ? 'episode' : 'chapter'} did you finish?</h2><input name="n" type="number" min="1" value="${+suggested}" aria-label="Number" required><div class="row"><button class="btn pri">Save</button><button class="btn" type="button">Not now</button></div></form>`
+  $('form', dlg).onsubmit = (e) => { e.preventDefault(); dlg.close(); save(Math.floor(+e.target.n.value)) }
+  $('button[type=button]', dlg).onclick = () => dlg.close(); dlg.showModal()
+}
+
+/* ---------- manga files and videos ---------- */
+const COPY = { manga: { title: 'Manga files', text: 'Choose the folder with your CBZ or ZIP chapters. Use one folder per series.', verb: 'Read' }, anime: { title: 'Videos', text: 'Choose the folder with your anime videos. Use one folder per series.', verb: 'Play' } }
+async function libraryPage(kind, route_, live, name) {
+  view.innerHTML = loading
+  const series = await scan(kind, !name)
+  if (!live()) return
+  const c = COPY[kind]
+  if (!name) {
+    const draw = () => {
+      view.innerHTML = saved.folders[kind] ? `<div class="pad stack"><div class="row between"><h1>${c.title}</h1><button class="btn" id="pick">Change folder</button></div><p class="mute">${esc(saved.folders[kind])}</p></div>${series.length ? `<div class="grid">${series.map((s) => { const l = saved.links[`${kind}:${s.name}`], n = s.items.filter((i) => mark(kind, i.key).done).length; return `<a class="card" href="#${route_}/${encodeURIComponent(s.name)}">${img(l?.cover, s.name)}<b>${esc(l?.title ?? s.name)}</b><small>${n} of ${s.items.length} done</small></a>` }).join('')}</div>` : '<div class="empty"><p>No files found in this folder. Add some and open this page again.</p></div>'}` : `<div class="empty"><h1>${c.title}</h1><p>${c.text}</p><button class="btn pri" id="pick">Choose folder</button></div>`
+      $('#pick').onclick = async () => { saved.folders[kind] = await riwaq.pickFolder(kind); route() }
+    }
+    draw(); await autoLink(kind, series); if (live()) draw(); return
+  }
+  const s = series.find((x) => x.name === name)
+  if (!s) { view.innerHTML = '<div class="empty"><p>This series is not in the folder anymore.</p></div>'; return }
+  const open = (i) => (kind === 'anime' ? playVideo(s, i) : read(s, i)), l = saved.links[`${kind}:${name}`], next = s.items.find((i) => !mark(kind, i.key).done) ?? s.items[0]
+  view.innerHTML = `<div class="detail" style="padding-top:32px"><div>${img(l?.cover, name)}</div><div class="stack"><h1>${esc(l?.title ?? name)}</h1><div class="row"><button class="btn pri" id="next">${c.verb} ${esc(next.name)}</button>${l ? `<a class="btn" href="#media/${+l.id}">AniList page</a>` : ''}<button class="btn" id="link">${l ? 'Change AniList link' : 'Link to AniList'}</button></div><ul class="list">${s.items.map((i, n) => { const p = mark(kind, i.key); return `<li><button class="go${p.done ? ' done' : ''}" data-n="${n}">${esc(i.name)}${p.label ? `<small>${esc(p.label)}</small>` : ''}</button><button class="btn" data-done="${n}">${p.done ? 'Mark not done' : 'Mark done'}</button></li>` }).join('')}</ul></div></div>`
+  $('#next').onclick = () => open(next); $('#link').onclick = () => linker(kind, name)
+  view.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => open(s.items[+b.dataset.n]) })
+  view.querySelectorAll('[data-done]').forEach((b) => { b.onclick = () => { const i = s.items[+b.dataset.done]; setMark(kind, i.key, { done: !mark(kind, i.key).done }); route() } })
+}
+pages.manga = (live, name) => libraryPage('manga', 'manga', live, name)
+pages.videos = (live, name) => libraryPage('anime', 'videos', live, name)
+function linker(kind, name) {
+  dlg.innerHTML = `<div class="stack"><h2>Link to AniList</h2><form class="row"><input name="q" class="grow" value="${esc(name)}" aria-label="Title"><button class="btn pri">Find</button></form><ul class="list"></ul><div class="row"><button class="btn" id="un">Remove link</button><button class="btn" id="cl">Close</button></div></div>`
+  const f = $('form', dlg), ul = $('ul', dlg), set = (v) => { saved.links[`${kind}:${name}`] = v; keep('links'); dlg.close(); route() }
+  $('#cl').onclick = () => dlg.close(); $('#un').onclick = () => set(null)
+  f.onsubmit = async (e) => { e?.preventDefault(); ul.innerHTML = '<li>Searching</li>'; try { const r = (await browse({ p: 1, t: kind.toUpperCase(), s: f.q.value.trim() || undefined, o: ['SEARCH_MATCH'] })).Page.media.slice(0, 12); ul.innerHTML = r.map((m, i) => `<li><button class="go" data-i="${i}">${esc(m.title.userPreferred)}<small>${esc([m.format?.replace(/_/g, ' ').toLowerCase(), total(m)].filter(Boolean).join(', '))}</small></button></li>`).join('') || '<li>Nothing found.</li>'; ul.querySelectorAll('button').forEach((b) => { const m = r[+b.dataset.i]; b.onclick = () => set({ id: m.id, title: m.title.userPreferred, cover: m.coverImage.large }) }) } catch (x) { ul.innerHTML = `<li>${esc(x.message)}</li>` } }
+  dlg.showModal(); f.onsubmit()
+}
+pages.settings = async () => {
+  view.innerHTML = `<div class="pad stack" style="max-width:620px"><h1>Settings</h1><h2>AniList</h2>${me ? `<p>Logged in as <b>${esc(me.name)}</b></p><div><button class="btn" id="out">Log out</button></div>` : '<div><button class="btn pri" data-act="login">Log in with AniList</button></div>'}<h2>Folders</h2>${['manga', 'anime'].map((k) => `<div class="row"><span class="grow"><b>${COPY[k].title}</b><br><span class="mute">${esc(saved.folders[k] || 'Not chosen yet')}</span></span><button class="btn" data-folder="${k}">Choose</button></div>`).join('')}<h2>Reading</h2><label>Default page style<select id="mode"><option value="rtl">Right to left</option><option value="ltr">Left to right</option><option value="strip">Vertical scroll</option></select></label><h2>About</h2><p class="mute">Riwaq ${esc(saved.version)} for Windows. Updates download on their own, and alerts for new episodes come while Riwaq is open.</p></div>`
+  $('#mode').value = saved.settings.mode ?? 'rtl'; $('#mode').onchange = (e) => { saved.settings.mode = e.target.value; keep('settings') }
+  if ($('#out')) $('#out').onclick = async () => { await riwaq.logout(); await setLogin(false) }
+  view.querySelectorAll('[data-folder]').forEach((b) => { b.onclick = async () => { saved.folders[b.dataset.folder] = await riwaq.pickFolder(b.dataset.folder); delete scans[b.dataset.folder]; route() } })
+}
+
+/* ---------- full window: reader and player ---------- */
+let close = null
+function openStage(html, title, onKey, onClose) {
+  close?.(true); stage.hidden = false; stage.className = ''
+  stage.innerHTML = `${html}<div class="tools"><button class="btn" id="x">Back</button><b>${esc(title)}</b><span id="extra" class="row"></span><button class="btn" id="fs">Full screen</button></div>`
+  let timer, full = false
+  const wake = () => { stage.classList.remove('clean'); clearTimeout(timer); timer = setTimeout(() => { if (!stage.querySelector('.tools:hover,.tools :focus-visible')) stage.classList.add('clean') }, 2600) }
+  const screen = (on) => { full = on; riwaq.fullscreen(on) }
+  const key = (e) => { if (dlg.open || /INPUT|SELECT/.test(e.target.tagName)) return; if (e.key === 'Escape') full ? screen(false) : close(); else if (e.key === 'f') screen(!full); else onKey?.(e) }
+  stage.onmousemove = wake; addEventListener('keydown', key); wake()
+  close = (replaced) => { close = null; clearTimeout(timer); removeEventListener('keydown', key); stage.onmousemove = null; onClose?.(); stage.innerHTML = ''; stage.hidden = true; if (!replaced) { if (full) riwaq.fullscreen(false); const y = view.scrollTop; if (/^#(manga|videos)/.test(location.hash)) route().then(() => { view.scrollTop = y }) } }
+  $('#x').onclick = () => close(); $('#fs').onclick = (e) => { e.currentTarget.blur(); screen(!full) }
+}
+function playOfficial(url, title, ask) {
+  openStage(`<iframe src="${esc(embed(url))}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`, title, null, ask ? () => setTimeout(ask) : null)
+  $('#extra').innerHTML = '<button class="btn">Open in YouTube</button>'; $('#extra button').onclick = () => riwaq.openUrl(url)
+}
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+/** Chromium only reads WebVTT, so other subtitle files are converted. */
+function toVtt(text, name) {
+  if (/\.vtt$/i.test(name)) return text
+  if (/\.srt$/i.test(name)) return 'WEBVTT\n\n' + text.replace(/\r/g, '').replace(/(\d+:\d\d:\d\d),(\d{3})/g, '$1.$2')
+  const time = (t) => { const [h, m, s] = t.trim().split(':'); return `${h.padStart(2, '0')}:${m}:${s.padEnd(5, '0')}0` }
+  return 'WEBVTT\n\n' + text.replace(/\r/g, '').split('\n').filter((l) => l.startsWith('Dialogue:')).map((l) => { const p = l.slice(9).split(','); return { a: time(p[1]), b: time(p[2]), t: p.slice(9).join(',').replace(/\{[^}]*}/g, '').replace(/\\N/gi, '\n').replace(/\\h/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;') } }).sort((x, y) => (x.a < y.a ? -1 : 1)).map((c) => `${c.a} --> ${c.b}\n${c.t}\n`).join('\n')
+}
+async function playVideo(series, item) {
+  const next = series.items[series.items.indexOf(item) + 1], old = mark('anime', item.key)
+  let v, done = false, last = 0
+  const store = () => { if (!v?.duration || done) return; if (v.currentTime / v.duration >= 0.92) { done = true; finished('anime', series, item) } else if (v.currentTime > 5) setMark('anime', item.key, { at: v.currentTime, done: old.done, label: `At ${clock(v.currentTime)} of ${clock(v.duration)}` }) }
+  openStage('<video controls autoplay></video>', `${series.name}, ${item.name}`, (e) => {
+    const step = { ArrowLeft: -10, ArrowRight: 10 }[e.key]
+    if (step) { e.preventDefault(); v.currentTime += step } else if (e.key === ' ' && e.target !== v) { e.preventDefault(); v.paused ? v.play() : v.pause() } else if (e.key === 'n' && next) playVideo(series, next)
+  }, () => { store(); v.removeAttribute('src'); v.load() })
+  v = $('video', stage)
+  $('#extra').innerHTML = `<select aria-label="Speed">${[0.75, 1, 1.25, 1.5, 2].map((s) => `<option value="${s}"${s === 1 ? ' selected' : ''}>${s}x</option>`).join('')}</select><button class="btn" id="skip">Skip 85 s</button><button class="btn" id="ext">Other player</button>${next ? '<button class="btn" id="nx">Next episode</button>' : ''}`
+  $('#extra select').onchange = (e) => { v.playbackRate = +e.target.value; e.target.blur() }; $('#skip').onclick = (e) => { v.currentTime += 85; e.currentTarget.blur() }
+  $('#ext').onclick = () => { v.pause(); riwaq.openFile(item.key) }; if (next) $('#nx').onclick = () => playVideo(series, next)
+  v.onloadedmetadata = () => { if (old.at) v.currentTime = old.at }
+  v.ontimeupdate = () => { if (Math.abs(v.currentTime - last) > 5) { last = v.currentTime; store() } }
+  v.onended = () => { store(); next ? playVideo(series, next) : close?.() }
+  v.onerror = () => { if (!v.getAttribute('src')) return; toast('Riwaq can not play this format.', 'Open in another player', () => riwaq.openFile(item.key)) }
+  v.src = fileUrl('anime', item.key)
+  for (const [i, sub] of item.subtitles.entries()) try {
+    const text = toVtt(await (await fetch(fileUrl('anime', sub))).text(), sub), t = document.createElement('track')
+    if (!v.isConnected) return
+    t.kind = 'subtitles'; t.label = sub.split('/').pop(); t.src = URL.createObjectURL(new Blob([text], { type: 'text/vtt' })); t.default = i === 0; v.append(t)
+  } catch { /* the video plays without this subtitle */ }
+}
+const PICTURE = /\.(jpe?g|png|webp|gif|avif)$/i
+async function read(series, item) {
+  const next = series.items[series.items.indexOf(item) + 1], urls = new Map()
+  let zip, names
+  try {
+    if (item.type === 'images') names = item.pages
+    else { zip = await JSZip.loadAsync(await (await fetch(fileUrl('manga', item.key))).arrayBuffer()); names = Object.values(zip.files).filter((f) => !f.dir && PICTURE.test(f.name) && !/(^|\/)(__MACOSX|\.)/.test(f.name)).map((f) => f.name).sort(collator.compare) }
+    if (!names.length) throw new Error('empty')
+  } catch { toast('This file could not be opened.'); return }
+  const url = (i) => { if (!urls.has(i)) urls.set(i, zip ? zip.file(names[i]).async('blob').then((b) => URL.createObjectURL(b)) : Promise.resolve(fileUrl('manga', names[i]))); return urls.get(i) }
+  const drop = (i) => { const u = urls.get(i); urls.delete(i); if (zip) u?.then((x) => URL.revokeObjectURL(x)) }
+  const n = names.length, old = mark('manga', item.key), mk = `mode:${series.name}`
+  let page = Math.min(old.at ?? 0, n - 1), done = false, ended = false, watcher, P, mode = saved.settings[mk] ?? saved.settings.mode ?? 'rtl', two = saved.settings.two ?? false
+  const note = (i) => { page = i; $('#pn').textContent = `${i + 1} / ${n}`; if (i >= n - (two && mode !== 'strip' ? 2 : 1)) { if (!done) { done = true; finished('manga', series, item) } } else if (!done) setMark('manga', item.key, { at: i, done: old.done, label: `At page ${i + 1} of ${n}` }) }
+  const end = `<div class="end"><h2>${esc(item.name)} finished</h2>${next ? `<button class="btn pri" data-next>Read ${esc(next.name)}</button>` : '<p>That was the last file here.</p>'}</div>`, wire = () => { const b = $('[data-next]', P); if (b) b.onclick = () => read(series, next) }
+  const show = async (i) => {
+    if (i < 0) return
+    if (i >= n) { ended = true; P.innerHTML = end; wire(); return }
+    ended = false; note(i)
+    const want = two && i + 1 < n ? [i, i + 1] : [i], got = await Promise.all(want.map(url))
+    if (page !== i || ended || !P.isConnected) return
+    if (two && mode === 'rtl') got.reverse()
+    P.replaceChildren(...got.map((u) => { const im = new Image(); im.src = u; im.alt = ''; return im }))
+    for (const k of [...urls.keys()]) if (Math.abs(k - i) > 5) drop(k)
+    for (let k = i + 1; k < Math.min(n, i + 4); k++) url(k).then((u) => { new Image().src = u })
+  }
+  const move = (d) => (ended ? d < 0 && show(Math.max(0, n - (two ? 2 : 1))) : show(Math.max(d < 0 && page === 0 ? -1 : 0, page + d * (two ? 2 : 1))))
+  const layout = () => {
+    watcher?.disconnect(); P.className = mode === 'strip' ? 'strip' : two ? 'two' : ''; $('#two').hidden = mode === 'strip'
+    if (mode !== 'strip') { show(page); return }
+    const start = page
+    P.innerHTML = names.map((_, i) => `<img data-i="${i}" alt="">`).join('') + end; wire()
+    watcher = new IntersectionObserver((es) => { for (const e of es) { const i = +e.target.dataset.i; if (e.isIntersecting && !e.target.src) url(i).then((u) => { e.target.src = u }) } }, { root: P, rootMargin: '150% 0px' })
+    const all = [...P.querySelectorAll('[data-i]')]; all.forEach((x) => watcher.observe(x)); all[start].scrollIntoView()
+    P.onscroll = () => { if (mode !== 'strip') return; const mid = innerHeight / 2, k = P.scrollTop + P.clientHeight >= P.scrollHeight - 40 ? n - 1 : all.findIndex((x) => { const r = x.getBoundingClientRect(); return r.top <= mid && r.bottom > mid }); if (k >= 0 && k !== page) note(k) }
+  }
+  openStage('<div id="pages"></div>', `${series.name}, ${item.name}`, (e) => {
+    if (e.key === 'n' && next) return read(series, next)
+    if (mode === 'strip') { const d = { ArrowDown: 0.3, ArrowUp: -0.3, ' ': 0.85, PageDown: 0.9, PageUp: -0.9 }[e.key]; if (d) { e.preventDefault(); P.scrollBy({ top: innerHeight * d, behavior: 'smooth' }) } return }
+    const f = mode === 'rtl' ? -1 : 1, d = { ArrowRight: f, ArrowLeft: -f, ArrowDown: 1, ArrowUp: -1, ' ': 1 }[e.key]; if (d) { e.preventDefault(); move(d) }
+  }, () => { watcher?.disconnect(); [...urls.keys()].forEach(drop) })
+  P = $('#pages')
+  $('#extra').innerHTML = `<span id="pn"></span><select id="pm" aria-label="Page style"><option value="rtl">Right to left</option><option value="ltr">Left to right</option><option value="strip">Vertical scroll</option></select><button class="btn" id="two" aria-pressed="${two}">Two pages</button>${next ? '<button class="btn" id="nx">Next chapter</button>' : ''}`
+  $('#pm').value = mode; $('#pm').onchange = (e) => { mode = saved.settings[mk] = e.target.value; keep('settings'); e.target.blur(); layout() }
+  $('#two').onclick = (e) => { two = saved.settings.two = !two; keep('settings'); e.currentTarget.setAttribute('aria-pressed', two); e.currentTarget.blur(); layout() }
+  if (next) $('#nx').onclick = () => read(series, next)
+  P.onclick = (e) => { if (mode !== 'strip' && !e.target.closest('button')) move((e.clientX > innerWidth / 2) === (mode === 'ltr') ? 1 : -1) }
+  let wheel = 0; P.onwheel = (e) => { if (mode === 'strip' || e.ctrlKey || Date.now() - wheel < 250 || Math.abs(e.deltaY) < 10) return; wheel = Date.now(); move(e.deltaY > 0 ? 1 : -1) }
+  layout()
+}
+
+/* ---------- start ---------- */
+async function route() {
+  clearInterval(heroTimer); if (close) close(true); if (dlg.open) dlg.close()
+  const [name, ...rest] = (location.hash.slice(1) || 'home').split('/'), arg = rest.length ? decodeURIComponent(rest.join('/')) : undefined, n = ++turn, live = () => n === turn
+  const page = pages[name] ? name : 'home'
+  $('#nav').innerHTML = Object.entries(NAV).map(([k, v]) => `<a href="#${k}"${k === page ? ' aria-current="page"' : ''}>${v}</a>`).join('')
+  try { await pages[page](live, arg); if (live()) view.scrollTop = 0 } catch (e) { console.error(e); if (live()) view.innerHTML = fail(e.message) }
+}
+addEventListener('hashchange', route)
+document.addEventListener('click', (e) => {
+  const u = e.target.closest('[data-url]'), b = e.target.closest('[data-act]')
+  if (u) riwaq.openUrl(u.dataset.url)
+  if (b) ({ again: route, login: () => { riwaq.login(); toast('Approve Riwaq in your browser, then come back here.') }, manga: () => setAnime(false), anime: () => setAnime(true) })[b.dataset.act]?.()
+})
+function setAnime(v) { anime = saved.settings.anime = v; keep('settings'); route() }
+async function setLogin(on) {
+  me = null; delete lists.ANIME; delete lists.MANGA
+  if (on) try { me = (await gql('{Viewer{id name avatar{large}}}')).Viewer; saved.settings.me = me; keep('settings') } catch (e) { if (e instanceof Offline) me = saved.settings.me ?? null; toast(e.message) }
+  $('#side').innerHTML = me ? `<a class="row" href="#profile" style="text-decoration:none;color:inherit">${https(me.avatar?.large) ? `<img src="${esc(me.avatar.large)}" alt="">` : ''}<b>${esc(me.name)}</b></a>` : ''
+  await route(); sendPending()
+}
+riwaq.onLogin(({ loggedIn }) => setLogin(loggedIn))
+riwaq.onOpenMedia((id) => { location.hash = `media/${+id}` })
+riwaq.onUpdate((version) => toast(`Riwaq ${version} is ready`, 'Restart and update', () => riwaq.installUpdate()))
+riwaq.load().then((s) => { saved = s; anime = !!s.settings.anime; return setLogin(s.loggedIn) })
+}

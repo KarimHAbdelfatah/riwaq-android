@@ -1,0 +1,33 @@
+{
+  "name": "riwaq-desktop",
+  "productName": "Riwaq",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AniList lists, manga files and anime videos in one place",
+  "author": "Karim Abdelfatah",
+  "license": "Apache-2.0",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "smoke": "electron . --smoke",
+    "dist": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "6.0.2",
+    "electron-updater": "6.8.11",
+    "jszip": "3.10.1"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.riwaq.desktop",
+    "files": ["main.js", "preload.js", "library.js", "renderer/**"],
+    "protocols": [{ "name": "Riwaq login", "schemes": ["riwaq"] }],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Riwaq-Setup.${ext}" },
+    "publish": [{ "provider": "generic", "url": "https://github.com/KarimHAbdelfatah/riwaq-android/releases/download/desktop" }]
+  }
+}
