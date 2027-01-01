@@ -1180,4 +1180,19 @@
     <string name="riwaq_channel_alerts">New episodes and chapters</string>
     <string name="riwaq_alert_episode">Episode %1$d is out</string>
     <string name="riwaq_alert_chapters">Now listed with %1$d chapters</string>
+    <string name="riwaq_videos">Videos on this device</string>
+    <string name="riwaq_videos_empty">Put your videos in the folder \"anime\" inside your Riwaq storage folder, one folder per series</string>
+    <string name="riwaq_video_missing">This video is not there anymore</string>
+    <string name="riwaq_video_failed">Your phone can\'t play this video format</string>
+    <string name="riwaq_skip_opening">Skip 85 s</string>
+    <string name="riwaq_episode_number">Episode %1$d</string>
+    <string name="riwaq_play">Play</string>
+    <string name="riwaq_play_videos">Play from this device</string>
+    <string name="riwaq_watch">Watch</string>
+    <string name="riwaq_link">Link to AniList</string>
+    <string name="riwaq_change_link">Change link</string>
+    <string name="riwaq_toggle_watched">Watched</string>
+    <string name="riwaq_finished_episode">Which episode did you finish?</string>
+    <string name="riwaq_finished_chapter">Which chapter did you finish?</string>
+    <string name="riwaq_popular_now">Popular right now</string>
 </resources>

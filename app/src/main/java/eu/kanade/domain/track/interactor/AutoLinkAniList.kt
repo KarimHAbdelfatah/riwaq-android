@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.graphql.anilist.fragment.MediaTitlesFragment
+import mihon.graphql.anilist.type.MediaType
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.interactor.GetTracks
@@ -46,30 +47,28 @@ class AutoLinkAniList(
     }
 
     private suspend fun findMediaId(title: String): Int? {
-        val wanted = title.simplified()
+        val wanted = title.simplifiedTitle()
         if (wanted.isEmpty()) return null
 
         val aniList = trackerManager.aniList
         aniList.lastReadRequest
-            ?.takeIf { request -> request.titles.any { it.simplified() == wanted } }
+            ?.takeIf { request -> request.titles.any { it.simplifiedTitle() == wanted } }
             ?.let { return it.mediaId }
 
-        return aniList.findByTitle(title)
-            .filter { media -> media.allTitles().any { it.simplified() == wanted } }
+        return aniList.findByTitle(title, MediaType.MANGA)
+            .filter { media -> media.allTitles().any { it.simplifiedTitle() == wanted } }
             .map { it.id }
             .distinct()
             .singleOrNull()
     }
+}
 
-    /** Leaves out notes in brackets, punctuation and case. */
-    private fun String.simplified(): String {
-        return replace(BRACKETS, " ").filter(Char::isLetterOrDigit).lowercase()
-            .ifEmpty { filter(Char::isLetterOrDigit).lowercase() }
-    }
+private val BRACKETS = Regex("""\([^)]*\)|\[[^\]]*]""")
 
-    private companion object {
-        val BRACKETS = Regex("""\([^)]*\)|\[[^\]]*]""")
-    }
+/** Leaves out notes in brackets, punctuation and case. */
+internal fun String.simplifiedTitle(): String {
+    return replace(BRACKETS, " ").filter(Char::isLetterOrDigit).lowercase()
+        .ifEmpty { filter(Char::isLetterOrDigit).lowercase() }
 }
 
 internal fun MediaTitlesFragment.allTitles(): List<String> {

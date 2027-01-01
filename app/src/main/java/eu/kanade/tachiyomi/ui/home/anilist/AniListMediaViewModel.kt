@@ -11,6 +11,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.track.interactor.allTitles
+import eu.kanade.tachiyomi.data.anime.AnimeLibrary
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import kotlinx.coroutines.CancellationException
@@ -34,6 +35,7 @@ class AniListMediaViewModel(
     private val trackerManager: TrackerManager,
     private val getTracksPerManga: GetTracksPerManga,
     private val getManga: GetManga,
+    private val animeLibrary: AnimeLibrary,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -105,6 +107,8 @@ class AniListMediaViewModel(
         if (saved != null) _state.update { it.copy(entry = saved.toEntry()) }
         return saved != null
     }
+
+    fun findVideos(): String? = animeLibrary.findSeriesName(mediaId)
 
     /**
      * Remembers this series, so the manga added to the library next can be linked to it.

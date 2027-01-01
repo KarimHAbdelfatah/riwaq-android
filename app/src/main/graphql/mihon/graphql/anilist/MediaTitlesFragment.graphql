@@ -7,4 +7,7 @@ fragment MediaTitlesFragment on Media {
     native
   }
   synonyms
+  coverImage {
+    large
+  }
 }

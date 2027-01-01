@@ -37,8 +37,8 @@ android {
     defaultConfig {
         applicationId = "app.riwaq"
 
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.5.0"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
@@ -256,6 +256,10 @@ dependencies {
 
     implementation(libs.bundles.androidx.lifecycle)
     implementation(libs.bundles.androidx.navigation3)
+
+    // Video player
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.ui)
 
     // Job scheduling
     implementation(libs.androidx.work)

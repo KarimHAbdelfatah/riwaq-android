@@ -928,4 +928,19 @@
     <string name="riwaq_channel_alerts">الحلقات والفصول الجديدة</string>
     <string name="riwaq_alert_episode">صدرت الحلقة %1$d</string>
     <string name="riwaq_alert_chapters">عدد الفصول الآن: %1$d</string>
+    <string name="riwaq_videos">فيديوهات على هذا الجهاز</string>
+    <string name="riwaq_videos_empty">ضع الفيديوهات في مجلد \"anime\" داخل مجلد تخزين رواق، مجلد لكل مسلسل</string>
+    <string name="riwaq_video_missing">لم يعد هذا الفيديو موجودًا</string>
+    <string name="riwaq_video_failed">هاتفك لا يدعم صيغة هذا الفيديو</string>
+    <string name="riwaq_skip_opening">تخطي 85 ث</string>
+    <string name="riwaq_episode_number">الحلقة %1$d</string>
+    <string name="riwaq_play">تشغيل</string>
+    <string name="riwaq_play_videos">تشغيل من هذا الجهاز</string>
+    <string name="riwaq_watch">شاهد</string>
+    <string name="riwaq_link">ربط بـ AniList</string>
+    <string name="riwaq_change_link">تغيير الربط</string>
+    <string name="riwaq_toggle_watched">تمت المشاهدة</string>
+    <string name="riwaq_finished_episode">ما آخر حلقة أنهيتها؟</string>
+    <string name="riwaq_finished_chapter">ما آخر فصل أنهيته؟</string>
+    <string name="riwaq_popular_now">الأكثر شعبية الآن</string>
 </resources>

@@ -248,7 +248,23 @@ class Anilist(
 
     suspend fun getAlerts() = api.getAlerts(getUsername().toInt())
 
-    suspend fun findByTitle(title: String) = api.findByTitle(title)
+    suspend fun findByTitle(title: String, type: MediaType) = api.findByTitle(title, type)
+
+    /** Moves the list entry forward to [progress]. Never moves it back. Throws if AniList can't be reached. */
+    suspend fun advanceTo(mediaId: Int, progress: Int) {
+        val media = api.getMedia(mediaId) ?: throw Exception("Could not load $mediaId from AniList")
+        val entry = media.mediaListEntry?.listEntryFragment
+        if (entry != null && (entry.status == MediaListStatus.COMPLETED || (entry.progress ?: 0) >= progress)) return
+
+        val total = media.homeMangaFragment.let { if (it.type == MediaType.ANIME) it.episodes else it.chapters }
+        val status = when {
+            total != null && progress >= total -> MediaListStatus.COMPLETED
+            entry?.status == MediaListStatus.REPEATING -> MediaListStatus.REPEATING
+            else -> MediaListStatus.CURRENT
+        }
+        saveEntry(mediaId, status, progress, (entry?.scoreRaw ?: 0.0).toInt())
+            ?: throw Exception("Could not save $mediaId to AniList")
+    }
 
     suspend fun getMedia(id: Int) = api.getMedia(id)
 

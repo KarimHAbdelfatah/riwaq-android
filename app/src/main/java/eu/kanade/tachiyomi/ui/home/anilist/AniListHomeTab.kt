@@ -41,6 +41,7 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import mihon.core.navigation.AniListDiscoverRoute
 import mihon.core.navigation.AniListListRoute
 import mihon.core.navigation.AniListMediaRoute
+import mihon.core.navigation.AnimeLibraryRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Refresh
@@ -103,6 +104,7 @@ fun AniListHomeTab() {
                         contentPadding = contentPadding,
                         onClick = onClick,
                         onClickList = { navigator.push(AniListListRoute) },
+                        onClickVideos = { navigator.push(AnimeLibraryRoute) },
                         onClickDiscover = { navigator.push(AniListDiscoverRoute) },
                     )
                 }
@@ -127,6 +129,7 @@ private fun HomeContent(
     onClick: (AniListItem) -> Unit,
     onClickList: () -> Unit,
     onClickDiscover: () -> Unit,
+    onClickVideos: () -> Unit,
 ) {
     val hero = state.reading.firstOrNull { it.banner != null } ?: state.reading.firstOrNull()
 
@@ -151,6 +154,18 @@ private fun HomeContent(
                 }
             }
         }
+        if (state.anime) {
+            item(key = "videos") {
+                FilledTonalButton(
+                    onClick = onClickVideos,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(MR.strings.riwaq_videos))
+                }
+            }
+        }
         shelf("reading", state.reading.filter { it != hero }, onClick) {
             stringResource(if (state.anime) MR.strings.riwaq_watching else MR.strings.reading)
         }
@@ -158,6 +173,8 @@ private fun HomeContent(
             stringResource(if (state.anime) MR.strings.riwaq_plan_to_watch else MR.strings.plan_to_read)
         }
         shelf("trending", state.trending, onClick) { stringResource(MR.strings.riwaq_home_trending) }
+        shelf("popular", state.popular, onClick) { stringResource(MR.strings.riwaq_popular_now) }
+        shelf("topRated", state.topRated, onClick) { stringResource(MR.strings.riwaq_top_rated) }
     }
 }
 

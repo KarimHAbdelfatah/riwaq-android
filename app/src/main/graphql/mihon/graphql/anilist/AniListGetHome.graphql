@@ -28,4 +28,25 @@ query AniListGetHome(
       ...HomeMangaFragment
     }
   }
+  popular: Page(perPage: 25) {
+    media(
+      type: $type,
+      format_not_in: [NOVEL, MUSIC],
+      isAdult: false,
+      status: RELEASING,
+      sort: [POPULARITY_DESC],
+    ) {
+      ...HomeMangaFragment
+    }
+  }
+  topRated: Page(perPage: 25) {
+    media(
+      type: $type,
+      format_not_in: [NOVEL, MUSIC],
+      isAdult: false,
+      sort: [SCORE_DESC],
+    ) {
+      ...HomeMangaFragment
+    }
+  }
 }

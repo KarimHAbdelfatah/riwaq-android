@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.anime.AnimeLibrary
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.ui.main.MainActivity
@@ -40,11 +41,14 @@ class AniListAlertWorker(private val context: Context, workerParams: WorkerParam
 
     @Inject lateinit var trackerManager: TrackerManager
 
+    @Inject lateinit var animeLibrary: AnimeLibrary
+
     @Inject lateinit var preferences: BasePreferences
 
     override suspend fun doWork(): Result {
         graph.inject(this)
         if (!trackerManager.aniList.isLoggedIn) return Result.success()
+        animeLibrary.sendPending()
 
         val entries = try {
             trackerManager.aniList.getAlerts()

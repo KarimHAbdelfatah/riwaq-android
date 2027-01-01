@@ -105,6 +105,8 @@ class AniListHomeViewModel(
                         .map { it.second }
                         .take(MAX_PLANNED),
                     trending = home.Page?.media.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem() },
+                    popular = home.popular?.media.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem() },
+                    topRated = home.topRated?.media.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem() },
                 )
             }
         }
@@ -119,6 +121,8 @@ class AniListHomeViewModel(
         val reading: List<AniListItem> = emptyList(),
         val planned: List<AniListItem> = emptyList(),
         val trending: List<AniListItem> = emptyList(),
+        val popular: List<AniListItem> = emptyList(),
+        val topRated: List<AniListItem> = emptyList(),
     ) {
         val isEmpty = reading.isEmpty() && planned.isEmpty() && trending.isEmpty()
     }

@@ -21,6 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +52,7 @@ import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
@@ -58,6 +62,7 @@ import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.launch
 import mihon.core.navigation.AniListMediaRoute
+import mihon.core.navigation.AnimeSeriesRoute
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
@@ -83,6 +88,9 @@ fun AniListMediaScreen(mediaId: Int) {
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val libraryId by produceState<Long?>(null) { value = viewModel.findLibraryMangaId() }
+    val videos = remember(state.details) { viewModel.findVideos() }
+    var openedOfficial by rememberSaveable { mutableStateOf(false) }
+    var askProgress by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
 
@@ -93,6 +101,15 @@ fun AniListMediaScreen(mediaId: Int) {
             saving = false
             context.toast(if (saved) MR.strings.riwaq_saved else MR.strings.riwaq_save_failed)
         }
+    }
+
+    // Back from an official site or app
+    LifecycleResumeEffect(Unit) {
+        if (openedOfficial) {
+            openedOfficial = false
+            askProgress = true
+        }
+        onPauseOrDispose {}
     }
 
     Scaffold(
@@ -123,6 +140,11 @@ fun AniListMediaScreen(mediaId: Int) {
                     onClickEdit = { editing = true },
                     onSave = save,
                     onOpenUrl = { context.openInBrowser(it) },
+                    onOpenOfficial = {
+                        openedOfficial = true
+                        context.openInBrowser(it)
+                    },
+                    onClickVideos = videos?.let { name -> { navigator.push(AnimeSeriesRoute(name)) } },
                     onClickItem = { navigator.push(AniListMediaRoute(it.id)) },
                 )
             }
@@ -141,6 +163,20 @@ fun AniListMediaScreen(mediaId: Int) {
                 )
             }
         }
+    }
+
+    if (askProgress) {
+        val anime = state.details?.item?.anime == true
+        FinishedDialog(
+            anime = anime,
+            suggested = (state.entry?.progress ?: 0) + 1,
+            onDismiss = { askProgress = false },
+            onSave = { number ->
+                askProgress = false
+                val entry = state.entry ?: AniListMediaViewModel.Entry(MediaListStatus.CURRENT, 0, 0)
+                save(entry.copy(progress = number - 1).next(state.details?.item?.total))
+            },
+        )
     }
 
     if (editing) {
@@ -167,6 +203,8 @@ private fun MediaContent(
     onClickEdit: () -> Unit,
     onSave: (AniListMediaViewModel.Entry) -> Unit,
     onOpenUrl: (String) -> Unit,
+    onOpenOfficial: (String) -> Unit,
+    onClickVideos: (() -> Unit)?,
     onClickItem: (AniListItem) -> Unit,
 ) {
     val item = details.item
@@ -185,6 +223,14 @@ private fun MediaContent(
                             ),
                         )
                     }
+                }
+                if (item.anime) {
+                    if (onClickVideos != null) {
+                        Button(onClick = onClickVideos, modifier = Modifier.fillMaxWidth()) {
+                            Text(text = stringResource(MR.strings.riwaq_play_videos))
+                        }
+                    }
+                    if (details.officialLinks.isNotEmpty()) WatchButton(details.officialLinks, onOpenOfficial)
                 }
                 if (details.nextEpisode != null) {
                     val (episode, airingAt) = details.nextEpisode
@@ -252,7 +298,7 @@ private fun MediaContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     details.officialLinks.forEach { (label, url) ->
-                        OutlinedButton(onClick = { onOpenUrl(url) }) { Text(text = label) }
+                        OutlinedButton(onClick = { onOpenOfficial(url) }) { Text(text = label) }
                     }
                 }
             }
@@ -313,6 +359,68 @@ private fun MediaContent(
             }
         }
     }
+}
+
+@Composable
+private fun WatchButton(links: List<Pair<String, String>>, onOpen: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Button(
+            onClick = { if (links.size == 1) onOpen(links.first().second) else expanded = true },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(text = stringResource(MR.strings.riwaq_watch))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            links.forEach { (label, url) ->
+                DropdownMenuItem(
+                    text = { Text(text = label) },
+                    onClick = {
+                        expanded = false
+                        onOpen(url)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FinishedDialog(
+    anime: Boolean,
+    suggested: Int,
+    onDismiss: () -> Unit,
+    onSave: (Int) -> Unit,
+) {
+    var number by remember { mutableStateOf(suggested.toString()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(
+                    if (anime) MR.strings.riwaq_finished_episode else MR.strings.riwaq_finished_chapter,
+                ),
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = number,
+                onValueChange = { value -> number = value.filter(Char::isDigit).take(5) },
+                label = { Text(text = stringResource(if (anime) MR.strings.riwaq_episodes else MR.strings.riwaq_chapters)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            val value = number.toIntOrNull() ?: 0
+            TextButton(onClick = { onSave(value) }, enabled = value > 0) {
+                Text(text = stringResource(MR.strings.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(text = stringResource(MR.strings.action_not_now)) }
+        },
+    )
 }
 
 private fun AniListMediaViewModel.Entry.next(chapters: Int?): AniListMediaViewModel.Entry {

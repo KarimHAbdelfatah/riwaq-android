@@ -48,6 +48,12 @@ data object AniListListRoute : NavKey
 data object AniListDiscoverRoute : NavKey
 
 @Serializable
+data object AnimeLibraryRoute : NavKey
+
+@Serializable
+data class AnimeSeriesRoute(val name: String) : NavKey
+
+@Serializable
 data object UpcomingRoute : NavKey
 
 @Serializable

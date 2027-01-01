@@ -1,9 +1,10 @@
 query AniListFindByTitle(
   $search: String!,
+  $type: MediaType!,
 ) {
   Page(page: 1, perPage: 15) {
     media(
-      type: MANGA,
+      type: $type,
       format_not_in: [NOVEL],
       search: $search,
       sort: [SEARCH_MATCH],

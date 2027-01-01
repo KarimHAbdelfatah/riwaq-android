@@ -249,8 +249,8 @@ class AnilistApi(
             .dataOrElse(errorLog = "AniList: Failed to browse", default = { null }) { it.Page }
     }
 
-    suspend fun findByTitle(title: String): List<MediaTitlesFragment> {
-        return graphQlClient.query(AniListFindByTitleQuery(search = title))
+    suspend fun findByTitle(title: String, type: MediaType): List<MediaTitlesFragment> {
+        return graphQlClient.query(AniListFindByTitleQuery(search = title, type = type))
             .execute()
             .dataOrElse(errorLog = "AniList: Failed to find title", default = { null }) { it.Page?.media }
             .orEmpty()
