@@ -39,6 +39,7 @@ fun MoreScreen(
     incognitoMode: Boolean,
     onIncognitoModeChange: (Boolean) -> Unit,
     onClickQuran: () -> Unit,
+    onClickIslam: () -> Unit,
     onClickUpdates: () -> Unit,
     onClickHistory: () -> Unit,
     onClickDownloadQueue: () -> Unit,
@@ -84,6 +85,13 @@ fun MoreScreen(
                     title = stringResource(MR.strings.riwaq_quran),
                     icon = ImageVector.vectorResource(R.drawable.ic_quran),
                     onPreferenceClick = onClickQuran,
+                )
+            }
+            item {
+                TextPreferenceWidget(
+                    title = stringResource(MR.strings.riwaq_islam),
+                    icon = ImageVector.vectorResource(R.drawable.ic_islam),
+                    onPreferenceClick = onClickIslam,
                 )
             }
             item {

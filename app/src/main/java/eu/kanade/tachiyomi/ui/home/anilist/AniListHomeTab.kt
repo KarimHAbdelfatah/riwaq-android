@@ -48,6 +48,7 @@ import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.islam.IslamActivity
 import eu.kanade.tachiyomi.ui.quran.QuranActivity
 import kotlinx.coroutines.delay
 import mihon.core.navigation.AniListCalendarRoute
@@ -81,6 +82,9 @@ fun AniListHomeTab() {
             AppBar(
                 title = stringResource(MR.strings.app_name),
                 actions = {
+                    IconButton(onClick = { context.startActivity(IslamActivity.newIntent(context)) }) {
+                        Icon(painterResource(R.drawable.ic_islam), stringResource(MR.strings.riwaq_islam))
+                    }
                     IconButton(onClick = { context.startActivity(QuranActivity.newIntent(context)) }) {
                         Icon(painterResource(R.drawable.ic_quran), stringResource(MR.strings.riwaq_quran))
                     }

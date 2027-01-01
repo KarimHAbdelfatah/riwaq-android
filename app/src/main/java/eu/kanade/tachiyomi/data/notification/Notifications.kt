@@ -21,6 +21,11 @@ object Notifications {
     const val CHANNEL_COMMON = "common_channel"
     const val ID_DOWNLOAD_IMAGE = 2
 
+    const val CHANNEL_PRAYER = "riwaq_prayer_channel"
+    const val ID_PRAYER = -901
+    const val CHANNEL_AZKAR = "riwaq_azkar_channel"
+    const val ID_AZKAR = -902
+
     /**
      * Notification channel and ids used by the library updater.
      */
@@ -163,6 +168,12 @@ object Notifications {
                 },
                 buildNotificationChannel(CHANNEL_INCOGNITO_MODE, IMPORTANCE_LOW) {
                     setName(context.stringResource(MR.strings.pref_incognito_mode))
+                },
+                buildNotificationChannel(CHANNEL_PRAYER, IMPORTANCE_HIGH) {
+                    setName(context.stringResource(MR.strings.riwaq_prayer_alerts))
+                },
+                buildNotificationChannel(CHANNEL_AZKAR, IMPORTANCE_DEFAULT) {
+                    setName(context.stringResource(MR.strings.riwaq_azkar_reminders))
                 },
                 buildNotificationChannel(CHANNEL_ANILIST_ALERTS, IMPORTANCE_DEFAULT) {
                     setName(context.stringResource(MR.strings.riwaq_channel_alerts))

@@ -22,6 +22,7 @@ import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.home.TabEvent
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
+import eu.kanade.tachiyomi.ui.islam.IslamActivity
 import eu.kanade.tachiyomi.ui.quran.QuranActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,6 +53,7 @@ fun MoreTab() {
         incognitoMode = viewModel.incognitoMode,
         onIncognitoModeChange = { viewModel.incognitoMode = it },
         onClickQuran = { context.startActivity(QuranActivity.newIntent(context)) },
+        onClickIslam = { context.startActivity(IslamActivity.newIntent(context)) },
         onClickUpdates = { resultEventBus.sendResult<TabEvent>(TabEvent.Updates) },
         onClickHistory = { resultEventBus.sendResult<TabEvent>(TabEvent.History) },
         onClickDownloadQueue = { navigator.push(DownloadQueueRoute) },
