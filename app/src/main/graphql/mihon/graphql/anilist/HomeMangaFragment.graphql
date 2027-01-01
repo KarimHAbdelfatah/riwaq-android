@@ -1,0 +1,11 @@
+fragment HomeMangaFragment on Media {
+  id
+  title {
+    userPreferred
+  }
+  coverImage {
+    large
+  }
+  bannerImage
+  chapters
+}

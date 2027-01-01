@@ -1,0 +1,30 @@
+query AniListGetHome(
+  $user_id: Int!,
+) {
+  MediaListCollection(
+    userId: $user_id,
+    type: MANGA,
+    status_in: [CURRENT, REPEATING, PLANNING],
+    sort: [UPDATED_TIME_DESC],
+  ) {
+    lists {
+      entries {
+        status
+        progress
+        media {
+          ...HomeMangaFragment
+        }
+      }
+    }
+  }
+  Page(perPage: 25) {
+    media(
+      type: MANGA,
+      format_not_in: [NOVEL],
+      isAdult: false,
+      sort: [TRENDING_DESC],
+    ) {
+      ...HomeMangaFragment
+    }
+  }
+}
