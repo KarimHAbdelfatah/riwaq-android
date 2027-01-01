@@ -10,6 +10,6 @@ contextBridge.exposeInMainWorld('riwaq', {
   openUrl: call('openUrl'), installUpdate: call('installUpdate'), fullscreen: call('fullscreen'),
   unrar: call('unrar'), exportBackup: call('exportBackup'), importBackup: call('importBackup'),
   connect: call('connect'), disconnect: call('disconnect'),
-  server: Object.fromEntries(['library', 'series', 'refresh', 'pages', 'save'].map((name) => [name, call(`server:${name}`)])),
+  server: Object.fromEntries(['library', 'series', 'refresh', 'pages', 'save', 'markRead'].map((name) => [name, call(`server:${name}`)])),
   onLogin: on('login'), onOpenMedia: on('openMedia'), onUpdate: on('update'),
 })

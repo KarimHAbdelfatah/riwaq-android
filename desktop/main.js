@@ -12,7 +12,7 @@ const CLIENT_ID = '62553' // AniList app whose redirect URL is riwaq://anilist-a
 const SMOKE = process.argv.includes('--smoke')
 const ORIGIN = 'app://riwaq'
 const KINDS = ['manga', 'anime']
-const SAVED_KEYS = ['settings', 'links', 'progress', 'pending', 'alerts']
+const SAVED_KEYS = ['settings', 'links', 'progress', 'pending', 'alerts', 'recent']
 const MIME = {
   html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', wasm: 'application/wasm', woff2: 'font/woff2',
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
@@ -257,7 +257,7 @@ handle('connect', answer(async (address, user, pass) => {
   return { url, user: store.server.user, version }
 }))
 handle('disconnect', () => { delete store.server; writeStore() })
-for (const name of ['library', 'series', 'refresh', 'pages', 'save']) handle(`server:${name}`, answer((...args) => server()[name](...args)))
+for (const name of ['library', 'series', 'refresh', 'pages', 'save', 'markRead']) handle(`server:${name}`, answer((...args) => server()[name](...args)))
 handle('openUrl', (url) => openUrl(url))
 handle('fullscreen', (on) => window.setFullScreen(!!on))
 handle('installUpdate', () => require('electron-updater').autoUpdater.quitAndInstall())

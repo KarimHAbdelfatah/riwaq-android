@@ -73,6 +73,8 @@ function createClient({ url, user, pass }, fetch) {
       await ask('mutation($id:Int!,$patch:UpdateChapterPatchInput!){updateChapter(input:{id:$id,patch:$patch}){chapter{id}}}', { id, patch: { isRead: !!done, lastPageRead: page | 0 } })
     },
 
+    markRead: async (ids) => { await ask('mutation($ids:[Int!]!){updateChapters(input:{ids:$ids,patch:{isRead:true}}){chapters{id}}}', { ids }) },
+
     picture: (path) => (isPicture(path) ? fetch(url + path, { headers, signal: AbortSignal.timeout(90_000) }) : null),
   }
 }

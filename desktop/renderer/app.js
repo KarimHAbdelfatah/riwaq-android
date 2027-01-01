@@ -17,7 +17,7 @@ function toast(message, label, action) {
 
 /* ---------- AniList ---------- */
 const M = 'id type title{userPreferred} coverImage{large} bannerImage chapters episodes averageScore status format nextAiringEpisode{episode}'
-const E = 'id status progress score(format:POINT_100) updatedAt'
+const E = 'id status progress score(format:POINT_100) updatedAt', NAMES = 'names:title{romaji english native} synonyms'
 class Offline extends Error {}
 async function gql(query, variables = {}) {
   const r = await riwaq.gql(query, variables)
@@ -29,12 +29,14 @@ const STATUS = (a) => ({ CURRENT: a ? 'Watching' : 'Reading', PLANNING: a ? 'Pla
 /** Episodes of a running show that are out but not watched yet. */
 const missed = (e) => (isAnime(e.media) && ['CURRENT', 'REPEATING'].includes(e.status) && e.media.nextAiringEpisode ? Math.max(0, e.media.nextAiringEpisode.episode - 1 - e.progress) : 0)
 const missedRail = (list) => rail('Missed episodes', list.filter((e) => missed(e)).map((e) => card(e.media, missed(e) === 1 ? `Episode ${e.progress + 1} is waiting` : `${missed(e)} episodes waiting`)).join(''))
-const lists = {}
+const lists = {}, listTimes = {}
 async function getList(kind = type(), fresh) {
-  if (!lists[kind] || fresh) {
+  // The phone may have changed it in the meantime
+  if (!lists[kind] || fresh || Date.now() - listTimes[kind] > 30_000) {
     const d = await gql(`query($id:Int,$t:MediaType){MediaListCollection(userId:$id,type:$t){lists{entries{${E} media{${M}}}}}}`, { id: me.id, t: kind })
     const seen = new Map()
     for (const l of d.MediaListCollection.lists) for (const e of l.entries) seen.set(e.media.id, e)
+    listTimes[kind] = Date.now()
     lists[kind] = [...seen.values()].sort((a, b) => b.updatedAt - a.updatedAt)
   }
   return lists[kind]
@@ -74,7 +76,30 @@ const fileUrl = (kind, key) => `/files/${kind}/` + key.split('/').map(encodeURIC
 const mark = (kind, key) => saved.progress[`${kind}:${key}`] ?? {}
 const setMark = (kind, key, v) => { saved.progress[`${kind}:${key}`] = v; keep('progress') }
 /* Progress of one file, or of one chapter on the Suwayomi server */
-const getMark = (series, item) => (series.kind === 'server' ? item : mark(series.kind, item.key))
+const ownMark = (series, item) => (series.kind === 'server' ? item : mark(series.kind, item.key))
+/** Chapters that AniList already counts are done too, wherever they were read. */
+const onAniList = (series, item) => !ownMark(series, item).done && item.number != null && item.number <= (series.reached ?? 0)
+const getMark = (series, item) => (onAniList(series, item) ? { done: true, label: 'Read on AniList' } : ownMark(series, item))
+/** How far AniList says the user is, including progress that is still waiting to be sent. */
+async function findReached(series) {
+  const id = saved.links[`${series.kind}:${series.name}`]?.id
+  if (!me || !id) return 0
+  const entry = await getList(mediaType(series.kind)).then((list) => list.find((e) => e.media.id === id), () => null)
+  return Math.max(entry?.status === 'COMPLETED' ? Infinity : entry?.progress ?? 0, saved.pending[id] ?? 0)
+}
+/** The next one with another number, because the same chapter can be there from several groups. */
+const following = (series, item) => series.items.slice(series.items.indexOf(item) + 1).find((i) => i.number == null || i.number !== item.number)
+const seriesHash = (kind, name, id) => (kind === 'server' ? `server/${id}` : `${kind === 'anime' ? 'videos' : 'manga'}/${encodeURIComponent(name)}`)
+function remember(series, item) {
+  const key = `${series.kind}:${series.name}`
+  saved.recent[key] = { kind: series.kind, name: series.name, id: series.id ?? null, cover: saved.links[key]?.cover || series.cover || '', title: saved.links[key]?.title ?? series.name, item: item.name, time: Date.now() }
+  const old = Object.entries(saved.recent).sort((a, b) => b[1].time - a[1].time).slice(20)
+  for (const [k] of old) delete saved.recent[k]
+  keep('recent')
+}
+/** Opens a series and starts its next chapter or episode. */
+let startNext = false
+function resume(hash) { startNext = true; if (location.hash === '#' + hash) route(); else location.hash = hash }
 const unsaved = new Map()
 let savingTimer
 async function saveToServer() {
@@ -139,6 +164,8 @@ pages.home = async (live) => {
   const heroes = (cur.length ? cur : d.trending.media.map((media) => ({ media }))).slice(0, 5)
   const shelves = (x) => x.media.map((m) => card(m)).join('')
   view.innerHTML = `<div id="hero"></div><div class="pad" style="padding-top:18px">${toggle()}</div>${rail(STATUS(anime).CURRENT, cur.map((e) => card(e.media, prog(e, e.media))).join(''))}${missedRail(cur)}${rail(STATUS(anime).PLANNING, plan.slice(0, 40).map((e) => card(e.media)).join(''))}${rail('Trending on AniList', shelves(d.trending))}${rail('Popular right now', shelves(d.popular))}${rail('Top rated', shelves(d.top))}`
+  const recent = Object.values(saved.recent).filter((r) => (r.kind === 'anime') === anime && (r.kind !== 'server' || saved.server)).sort((a, b) => b.time - a.time)
+  if (recent.length) $('#hero').nextElementSibling.insertAdjacentHTML('afterend', rail(anime ? 'Continue watching' : 'Continue reading', recent.map((r) => `<button class="card" data-resume="${esc(seriesHash(r.kind, r.name, +r.id))}">${img(r.cover, r.title)}<b>${esc(r.title)}</b><small>Last opened: ${esc(r.item)}</small></button>`).join('')))
   let i = 0
   const show = () => { const h = heroes[i++ % heroes.length]; $('#hero').innerHTML = hero(h.media, h.status ? h : null); paintHero(h.media) }
   if (heroes.length) { show(); if (heroes.length > 1) heroTimer = setInterval(() => { if (!document.hidden && !$('#hero').matches(':hover,:focus-within')) show() }, 7000) }
@@ -222,16 +249,26 @@ const embed = (link) => {
 let askAfter = null
 pages.media = async (live, id) => {
   view.innerHTML = loading
-  const m = (await gql(`query($id:Int){Media(id:$id){${M} description genres siteUrl startDate{year} nextAiringEpisode{episode airingAt} externalLinks{url site type language} streamingEpisodes{title thumbnail url site} mediaListEntry{${E}} characters(sort:[ROLE,RELEVANCE],perPage:15){nodes{name{userPreferred} image{large}}} relations{nodes{${M} isAdult}} recommendations(sort:RATING_DESC,perPage:15){nodes{mediaRecommendation{${M} isAdult}}}}}`, { id: +id })).Media
+  const m = (await gql(`query($id:Int){Media(id:$id){${M} ${NAMES} description genres siteUrl startDate{year} nextAiringEpisode{episode airingAt} externalLinks{url site type language} streamingEpisodes{title thumbnail url site} mediaListEntry{${E}} characters(sort:[ROLE,RELEVANCE],perPage:15){nodes{name{userPreferred} image{large}}} relations{nodes{${M} isAdult}} recommendations(sort:RATING_DESC,perPage:15){nodes{mediaRecommendation{${M} isAdult}}}}}`, { id: +id })).Media
   if (!live()) return
   const a = isAnime(m), names = STATUS(a), links = (m.externalLinks ?? []).filter((l) => l.type === 'STREAMING' && https(l.url))
   const episodes = (m.streamingEpisodes ?? []).filter((x) => https(x.url)).sort((x, y) => collator.compare(x.title, y.title))
-  const kind = a ? 'anime' : 'manga', onServer = !a && saved.server && Object.entries(saved.links).some(([k, l]) => l?.id === m.id && k.startsWith('server:')), local = Object.entries(saved.links).find(([k, l]) => l?.id === m.id && k.startsWith(kind + ':'))?.[0].slice(kind.length + 1)
-  const entry = m.mediaListEntry
+  const kind = a ? 'anime' : 'manga', local = Object.entries(saved.links).find(([k, l]) => l?.id === m.id && k.startsWith(kind + ':'))?.[0].slice(kind.length + 1)
+  let onServer = null, looked = a || !saved.server
+  const findOnServer = async () => {
+    try {
+      const wanted = new Set([m.title.userPreferred, ...Object.values(m.names ?? {}), ...(m.synonyms ?? [])].map(plainTitle).filter(Boolean)), linked = (x) => saved.links[`server:${x.name}`]
+      const all = await server('library')
+      onServer = all.find((x) => linked(x)?.id === m.id) ?? all.find((x) => !linked(x) && wanted.has(plainTitle(x.name))) ?? null
+      if (onServer && !linked(onServer)) { saved.links[`server:${onServer.name}`] = { id: m.id, title: m.title.userPreferred, cover: m.coverImage.large }; keep('links') }
+      looked = true
+    } catch { return } // Suwayomi is not running
+    if (live()) { const y = view.scrollTop; draw(); view.scrollTop = y }
+  }
   const draw = () => {
     const e = m.mediaListEntry
     view.innerHTML = `${hero(m, null, 'div')}<div class="detail"><div class="stack">${local ? `<a class="btn pri" href="#${a ? 'videos' : 'manga'}/${encodeURIComponent(local)}">${a ? 'Play from this computer' : 'Read from this computer'}</a>` : ''}
-    ${onServer ? '<a class="btn" href="#server">Open in Suwayomi library</a>' : ''}${me ? `<div class="step"><button class="btn" id="dn" aria-label="One less"${e?.progress ? '' : ' disabled'}>−</button><b>${e?.progress ?? 0}${total(m) ? ` of ${total(m)}` : ''}</b><button class="btn" id="up" aria-label="One more">+</button></div><select id="st" aria-label="Status"><option value="">Not on your list</option>${Object.entries(names).map(([k, v]) => `<option value="${k}"${e?.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select><select id="sc" aria-label="Your score"><option value="0">No score</option>${Array.from({ length: 20 }, (_, i) => 100 - i * 5).map((n) => `<option value="${n}"${e && Math.round(e.score / 5) * 5 === n ? ' selected' : ''}>${n / 10} out of 10</option>`).join('')}</select>` : '<button class="btn pri" data-act="login">Log in to track this</button>'}
+    ${onServer ? `<button class="btn pri" data-resume="server/${+onServer.id}">${m.mediaListEntry?.progress ? 'Continue reading' : 'Start reading'}</button><a class="btn" href="#server/${+onServer.id}">All chapters</a>` : !a && saved.server && looked ? `<button class="btn" data-url="${esc(`${saved.server.url}/sources/all/search?query=${encodeURIComponent(m.title.userPreferred)}`)}">Find in Suwayomi</button>` : ''}${me ? `<div class="step"><button class="btn" id="dn" aria-label="One less"${e?.progress ? '' : ' disabled'}>−</button><b>${e?.progress ?? 0}${total(m) ? ` of ${total(m)}` : ''}</b><button class="btn" id="up" aria-label="One more">+</button></div><select id="st" aria-label="Status"><option value="">Not on your list</option>${Object.entries(names).map(([k, v]) => `<option value="${k}"${e?.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select><select id="sc" aria-label="Your score"><option value="0">No score</option>${Array.from({ length: 20 }, (_, i) => 100 - i * 5).map((n) => `<option value="${n}"${e && Math.round(e.score / 5) * 5 === n ? ' selected' : ''}>${n / 10} out of 10</option>`).join('')}</select>` : '<button class="btn pri" data-act="login">Log in to track this</button>'}
     ${m.nextAiringEpisode ? `<p><b>Episode ${+m.nextAiringEpisode.episode}</b><br>${new Date(m.nextAiringEpisode.airingAt * 1000).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>` : ''}
     <p class="mute">${esc([m.averageScore && `${m.averageScore}%`, { RELEASING: 'Ongoing', FINISHED: 'Finished', HIATUS: 'On hiatus', CANCELLED: 'Cancelled', NOT_YET_RELEASED: 'Not out yet' }[m.status], m.startDate?.year].filter(Boolean).join(', '))}</p></div>
     <div class="stack">${links.length ? `<h2>${a ? 'Watch' : 'Read'} officially</h2><div class="row">${links.map((l) => `<button class="btn" data-official="${esc(l.url)}">${esc([l.site, l.language].filter(Boolean).join(', '))}</button>`).join('')}</div>` : ''}<p class="desc">${esc(plainText(m.description))}</p><p class="mute">${esc((m.genres ?? []).join(', '))}</p><div><button class="btn" data-url="${esc(https(m.siteUrl))}">View on AniList</button></div></div></div>
@@ -247,6 +284,7 @@ pages.media = async (live, id) => {
     } })
   }
   draw()
+  if (!looked) findOnServer()
 }
 addEventListener('focus', () => { const x = askAfter; if (!x || Date.now() - x.at < 20000) return; askAfter = null; if (x.hash === location.hash) x.ask() })
 function progressDialog(a, suggested, save) {
@@ -271,13 +309,16 @@ async function libraryPage(kind, route_, live, name) {
   }
   const s = series.find((x) => x.name === name)
   if (!s) { view.innerHTML = '<div class="empty"><p>This series is not in the folder anymore.</p></div>'; return }
-  seriesView(s)
+  s.reached = await findReached(s)
+  if (live()) seriesView(s)
 }
 function seriesView(s, extra = '') {
   const kind = s.kind, verb = kind === 'anime' ? 'Play' : 'Read', l = saved.links[`${kind}:${s.name}`]
-  const open = (i) => (kind === 'anime' ? playVideo(s, i) : read(s, i)), next = s.items.find((i) => !getMark(s, i).done) ?? s.items[0]
-  view.innerHTML = `<div class="detail" style="padding-top:32px"><div>${img(l?.cover || s.cover, s.name)}</div><div class="stack"><h1>${esc(l?.title ?? s.name)}</h1><div class="row">${next ? `<button class="btn pri" id="next">${verb} ${esc(next.name)}</button>` : ''}${l ? `<a class="btn" href="#media/${+l.id}">AniList page</a>` : ''}<button class="btn" id="link">${l ? 'Change AniList link' : 'Link to AniList'}</button>${extra}</div><ul class="list">${s.items.map((i, n) => { const p = getMark(s, i); return `<li><button class="go${p.done ? ' done' : ''}" data-n="${n}">${esc(i.name)}${p.label ? `<small>${esc(p.label)}</small>` : ''}</button><button class="btn" data-done="${n}">${p.done ? 'Mark not done' : 'Mark done'}</button></li>` }).join('') || '<li>No chapters yet.</li>'}</ul></div></div>`
-  if (next) $('#next').onclick = () => open(next); $('#link').onclick = () => linker(kind, s.name)
+  const open = (i) => (kind === 'anime' ? playVideo(s, i) : read(s, i)), unread = s.items.find((i) => !getMark(s, i).done), next = unread ?? s.items[0]
+  view.innerHTML = `<div class="detail" style="padding-top:32px"><div>${img(l?.cover || s.cover, s.name)}</div><div class="stack"><h1>${esc(l?.title ?? s.name)}</h1><div class="row">${next ? `<button class="btn pri" id="next">${verb} ${esc(next.name)}${unread ? '' : ' again'}</button>` : ''}${l ? `<a class="btn" href="#media/${+l.id}">AniList page</a>` : ''}<button class="btn" id="link">${l ? 'Change AniList link' : 'Link to AniList'}</button>${extra}</div><ul class="list">${s.items.map((i, n) => { const p = getMark(s, i); return `<li><button class="go${p.done ? ' done' : ''}" data-n="${n}">${esc(i.name)}${p.label ? `<small>${esc(p.label)}</small>` : ''}</button><button class="btn" data-done="${n}"${onAniList(s, i) ? ' hidden' : ''}>${p.done ? 'Mark not done' : 'Mark done'}</button></li>` }).join('') || '<li>No chapters yet.</li>'}</ul></div></div>`
+  if (next) $('#next').onclick = () => open(next)
+  if (startNext) { startNext = false; if (unread) open(unread); else if (next) toast(kind === 'anime' ? 'You have seen every episode here.' : 'You are up to date.') }
+  $('#link').onclick = () => linker(kind, s.name)
   view.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => open(s.items[+b.dataset.n]) })
   view.querySelectorAll('[data-done]').forEach((b) => { b.onclick = async () => { const i = s.items[+b.dataset.done], y = view.scrollTop; putMark(s, i, { done: !getMark(s, i).done }); await route(); view.scrollTop = y } })
 }
@@ -294,12 +335,17 @@ pages.server = async (live, id) => {
     for (const i of s.items) if (!i.done && i.at > 0) i.label = `At page ${i.at + 1}${i.count > 0 ? ` of ${i.count}` : ''}`
     if (s.anilist && !saved.links[key]) { saved.links[key] = { id: s.anilist, title: s.name, cover: '' }; keep('links') }
     if (!live()) return
+    s.reached = await findReached(s)
+    if (!live()) return
     const draw = () => {
-      seriesView(s, '<button class="btn" id="fetch">Check for new chapters</button>')
+      const behind = s.items.filter((i) => onAniList(s, i))
+      seriesView(s, `<button class="btn" id="fetch">Check for new chapters</button>${behind.length ? '<button class="btn" id="catch">Mark them read in Suwayomi too</button>' : ''}`)
+      if (behind.length) $('#catch').onclick = async (e) => { e.target.disabled = true; try { await server('markRead', behind.map((i) => i.id)); if (live()) route() } catch (x) { toast(x.message); if (live()) draw() } }
       $('#fetch').onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Checking'; try { await server('refresh', s.id); if (live()) route() } catch (x) { toast(x.message); if (live()) draw() } }
     }
+    if (startNext && !(key in saved.links)) { await autoLink('server', [s]); s.reached = await findReached(s); if (!live()) return }
     draw()
-    if (!(key in saved.links)) { await autoLink('server', [s]); if (live() && saved.links[key] && stage.hidden && !dlg.open) draw() }
+    if (!(key in saved.links)) { await autoLink('server', [s]); s.reached = await findReached(s); if (live() && saved.links[key] && stage.hidden && !dlg.open) draw() }
     return
   }
   const all = (await server('library')).sort((a, b) => collator.compare(a.name, b.name))
@@ -367,7 +413,8 @@ function toVtt(text, name) {
   return 'WEBVTT\n\n' + text.replace(/\r/g, '').split('\n').filter((l) => l.startsWith('Dialogue:')).map((l) => { const p = l.slice(9).split(','); return { a: time(p[1]), b: time(p[2]), t: p.slice(9).join(',').replace(/\{[^}]*}/g, '').replace(/\\N/gi, '\n').replace(/\\h/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;') } }).sort((x, y) => (x.a < y.a ? -1 : 1)).map((c) => `${c.a} --> ${c.b}\n${c.t}\n`).join('\n')
 }
 async function playVideo(series, item) {
-  const next = series.items[series.items.indexOf(item) + 1], old = mark('anime', item.key)
+  const next = following(series, item), old = mark('anime', item.key)
+  remember(series, item)
   let v, done = false, last = 0
   const store = () => { if (!v?.duration || done) return; if (v.currentTime / v.duration >= 0.92) { done = true; finished(series, item) } else if (v.currentTime > 5) setMark('anime', item.key, { at: v.currentTime, done: old.done, label: `At ${clock(v.currentTime)} of ${clock(v.duration)}` }) }
   openStage('<video controls autoplay></video>', `${series.name}, ${item.name}`, (e) => {
@@ -391,7 +438,7 @@ async function playVideo(series, item) {
 }
 const PICTURE = /\.(jpe?g|png|webp|gif|avif)$/i
 async function read(series, item) {
-  const next = series.items[series.items.indexOf(item) + 1], urls = new Map()
+  const next = following(series, item), urls = new Map()
   let load, names, pdf
   try {
     if (item.type === 'images') names = item.pages
@@ -422,6 +469,7 @@ async function read(series, item) {
   } catch (e) { console.warn(e); toast(item.type === 'server' ? (e.message === 'empty' ? 'Suwayomi found no pages for this chapter.' : e.message) : 'This file could not be opened.'); return }
   const url = (i) => { if (!urls.has(i)) urls.set(i, load ? Promise.resolve(load(names[i])).then((b) => URL.createObjectURL(b)) : Promise.resolve(item.type === 'server' ? names[i] : fileUrl('manga', names[i]))); return urls.get(i) }
   const drop = (i) => { const u = urls.get(i); urls.delete(i); if (load) u?.then((x) => URL.revokeObjectURL(x), () => {}) }
+  remember(series, item)
   const n = names.length, old = { ...getMark(series, item) }, mk = `mode:${series.name}`
   let page = Math.min(old.done ? 0 : old.at ?? 0, n - 1), done = false, ended = false, watcher, P, mode = saved.settings[mk] ?? saved.settings.mode ?? 'rtl', two = saved.settings.two ?? false
   const note = (i) => { page = i; $('#pn').textContent = `${i + 1} / ${n}`; if (i >= n - (two && mode !== 'strip' ? 2 : 1)) { if (!done) { done = true; finished(series, item) } } else if (!done) putMark(series, item, { at: i, done: old.done, label: `At page ${i + 1} of ${n}` }) }
@@ -470,16 +518,21 @@ async function route() {
   clearInterval(heroTimer); if (close) close(true); if (dlg.open) dlg.close()
   const [name, ...rest] = (location.hash.slice(1) || 'home').split('/'), arg = rest.length ? decodeURIComponent(rest.join('/')) : undefined, n = ++turn, live = () => n === turn
   const page = pages[name] ? name : 'home'
+  if (!arg) startNext = false
   $('#nav').innerHTML = Object.entries(NAV).map(([k, v]) => `<a href="#${k}"${k === page ? ' aria-current="page"' : ''}>${v}</a>`).join('')
   try { await pages[page](live, arg); if (live()) view.scrollTop = 0 } catch (e) { console.error(e); if (live()) view.innerHTML = fail(e.message) }
 }
 addEventListener('hashchange', route)
 document.addEventListener('click', (e) => {
   const u = e.target.closest('[data-url]'), b = e.target.closest('[data-act]')
+  const r = e.target.closest('[data-resume]')
+  if (r) resume(r.dataset.resume)
   if (u) riwaq.openUrl(u.dataset.url)
   if (b) ({ again: route, login: () => { riwaq.login(); toast('Approve Riwaq in your browser, then come back here.') }, manga: () => setAnime(false), anime: () => setAnime(true) })[b.dataset.act]?.()
 })
 function setAnime(v) { anime = saved.settings.anime = v; keep('settings'); route() }
+// Coming back to the window shows what was read on the phone
+addEventListener('focus', () => { if (me && stage.hidden && !dlg.open && /^(#home)?$/.test(location.hash) && view.scrollTop < 5 && Date.now() - (listTimes[type()] ?? Infinity) > 60_000) route() })
 async function setLogin(on) {
   me = null; delete lists.ANIME; delete lists.MANGA
   if (on) try { me = (await gql('{Viewer{id name avatar{large}}}')).Viewer; saved.settings.me = me; keep('settings') } catch (e) { if (e instanceof Offline) me = saved.settings.me ?? null; toast(e.message) }
