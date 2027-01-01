@@ -46,6 +46,16 @@ class BasePreferences(
         false,
     )
 
+    val aniListShowAnime: Preference<Boolean> = preferenceStore.getBoolean(
+        Preference.appStateKey("anilist_show_anime"),
+        false,
+    )
+
+    val aniListAlertState: Preference<String> = preferenceStore.getString(
+        Preference.appStateKey("anilist_alert_state"),
+        "",
+    )
+
     val notifiedAppUpdate: Preference<String> = preferenceStore.getString(
         Preference.appStateKey("notified_app_update"),
         "",

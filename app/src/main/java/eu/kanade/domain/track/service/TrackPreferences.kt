@@ -56,6 +56,8 @@ class TrackPreferences(
     )
     val mangabakaScoreType: Preference<String> = preferenceStore.getString("mangabaka_score_type", MangaBaka.STEP_1)
 
+    val autoLinkAniList: Preference<Boolean> = preferenceStore.getBoolean("pref_riwaq_auto_link_anilist", true)
+
     val autoUpdateTrack: Preference<Boolean> = preferenceStore.getBoolean("pref_auto_update_manga_sync_key", true)
 
     val autoUpdateTrackOnMarkRead: Preference<AutoTrackState> = preferenceStore.getEnum(

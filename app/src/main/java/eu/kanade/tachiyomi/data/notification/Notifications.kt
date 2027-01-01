@@ -73,6 +73,9 @@ object Notifications {
     const val ID_UPDATES_TO_EXTS = -401
     const val ID_EXTENSION_INSTALLER = -402
 
+    /** Notification channel for new episodes and chapters on the AniList list. */
+    const val CHANNEL_ANILIST_ALERTS = "riwaq_anilist_alerts_channel"
+
     /** Notification channel used when a new Riwaq version is out. */
     const val CHANNEL_APP_UPDATE = "riwaq_app_update_channel"
     const val ID_APP_UPDATE = -403
@@ -160,6 +163,9 @@ object Notifications {
                 },
                 buildNotificationChannel(CHANNEL_INCOGNITO_MODE, IMPORTANCE_LOW) {
                     setName(context.stringResource(MR.strings.pref_incognito_mode))
+                },
+                buildNotificationChannel(CHANNEL_ANILIST_ALERTS, IMPORTANCE_DEFAULT) {
+                    setName(context.stringResource(MR.strings.riwaq_channel_alerts))
                 },
                 buildNotificationChannel(CHANNEL_APP_UPDATE, IMPORTANCE_DEFAULT) {
                     setGroup(GROUP_APK_UPDATES)

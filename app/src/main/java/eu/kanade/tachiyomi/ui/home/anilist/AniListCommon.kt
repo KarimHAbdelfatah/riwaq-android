@@ -10,6 +10,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -25,6 +28,7 @@ import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toast
 import mihon.graphql.anilist.fragment.HomeMangaFragment
 import mihon.graphql.anilist.type.MediaListStatus
+import mihon.graphql.anilist.type.MediaType
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Public
 import tachiyomi.i18n.MR
@@ -38,7 +42,9 @@ data class AniListItem(
     val title: String,
     val cover: String?,
     val banner: String?,
-    val chapters: Int?,
+    val anime: Boolean,
+    /** Episodes or chapters, if AniList knows how many there are. */
+    val total: Int?,
     val progress: Int? = null,
     val score: Double = 0.0,
     val updatedAt: Int = 0,
@@ -53,19 +59,20 @@ internal fun HomeMangaFragment.toItem(
     title = title?.userPreferred.orEmpty(),
     cover = coverImage?.large,
     banner = bannerImage,
-    chapters = chapters,
+    anime = type == MediaType.ANIME,
+    total = if (type == MediaType.ANIME) episodes else chapters,
     progress = progress,
     score = score,
     updatedAt = updatedAt,
 )
 
-internal val listStatuses: List<Pair<MediaListStatus, StringResource>> = listOf(
-    MediaListStatus.CURRENT to MR.strings.reading,
-    MediaListStatus.PLANNING to MR.strings.plan_to_read,
+internal fun listStatuses(anime: Boolean): List<Pair<MediaListStatus, StringResource>> = listOf(
+    MediaListStatus.CURRENT to if (anime) MR.strings.riwaq_watching else MR.strings.reading,
+    MediaListStatus.PLANNING to if (anime) MR.strings.riwaq_plan_to_watch else MR.strings.plan_to_read,
     MediaListStatus.COMPLETED to MR.strings.completed,
     MediaListStatus.PAUSED to MR.strings.on_hold,
     MediaListStatus.DROPPED to MR.strings.dropped,
-    MediaListStatus.REPEATING to MR.strings.repeating,
+    MediaListStatus.REPEATING to if (anime) MR.strings.riwaq_rewatching else MR.strings.repeating,
 )
 
 @Composable
@@ -88,6 +95,25 @@ internal fun AniListLogin(message: StringResource, modifier: Modifier = Modifier
             ),
         ),
     )
+}
+
+@Composable
+internal fun MediaToggle(anime: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    SingleChoiceSegmentedButtonRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        listOf(false to MR.strings.riwaq_manga, true to MR.strings.riwaq_anime).forEachIndexed { index, (value, label) ->
+            SegmentedButton(
+                selected = anime == value,
+                onClick = { if (anime != value) onChange(value) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+            ) {
+                Text(text = stringResource(label))
+            }
+        }
+    }
 }
 
 @Composable
@@ -156,8 +182,8 @@ internal fun MangaTile(
 @Composable
 internal fun progressText(item: AniListItem): String {
     return stringResource(
-        MR.strings.riwaq_home_progress,
+        if (item.anime) MR.strings.riwaq_home_progress_anime else MR.strings.riwaq_home_progress,
         item.progress ?: 0,
-        item.chapters?.toString() ?: "?",
+        item.total?.toString() ?: "?",
     )
 }

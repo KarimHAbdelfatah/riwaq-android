@@ -25,6 +25,7 @@ import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.AddTracks
+import eu.kanade.domain.track.interactor.AutoLinkAniList
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -79,6 +80,7 @@ class BrowseSourceViewModel(
     private val getManga: GetManga,
     private val updateManga: UpdateManga,
     private val addTracks: AddTracks,
+    private val autoLinkAniList: AutoLinkAniList,
     getIncognitoState: GetIncognitoState,
 ) : ViewModel() {
 
@@ -244,6 +246,7 @@ class BrowseSourceViewModel(
             } else {
                 setMangaDefaultChapterFlags.await(manga)
                 addTracks.bindEnhancedTrackers(manga, sourceManager.getOrStub(manga.source))
+                appScope.launch { autoLinkAniList.await(manga) }
                 MangaUpdate(manga.id) { favoriteAt = Clock.System.now() }
             }
 

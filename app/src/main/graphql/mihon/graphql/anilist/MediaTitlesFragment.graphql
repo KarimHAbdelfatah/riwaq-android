@@ -1,0 +1,10 @@
+fragment MediaTitlesFragment on Media {
+  id
+  title {
+    userPreferred
+    romaji
+    english
+    native
+  }
+  synonyms
+}

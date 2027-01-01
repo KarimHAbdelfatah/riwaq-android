@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.home.anilist
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -113,6 +114,7 @@ fun AniListMediaScreen(mediaId: Int) {
                     saving = saving,
                     contentPadding = contentPadding,
                     onClickRead = {
+                        viewModel.onReadRequested()
                         scope.launch {
                             val id = viewModel.findLibraryMangaId()
                             navigator.push(if (id != null) MangaRoute(id) else GlobalSearchRoute(details.item.title))
@@ -143,6 +145,7 @@ fun AniListMediaScreen(mediaId: Int) {
 
     if (editing) {
         EntryDialog(
+            anime = state.details?.item?.anime == true,
             entry = state.entry ?: AniListMediaViewModel.Entry(MediaListStatus.PLANNING, 0, 0),
             onDismiss = { editing = false },
             onSave = {
@@ -174,11 +177,29 @@ private fun MediaContent(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Button(onClick = onClickRead, modifier = Modifier.fillMaxWidth()) {
+                if (!item.anime) {
+                    Button(onClick = onClickRead, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = stringResource(
+                                if (inLibrary) MR.strings.riwaq_open_library else MR.strings.riwaq_read,
+                            ),
+                        )
+                    }
+                }
+                if (details.nextEpisode != null) {
+                    val (episode, airingAt) = details.nextEpisode
                     Text(
                         text = stringResource(
-                            if (inLibrary) MR.strings.riwaq_open_library else MR.strings.riwaq_read,
+                            MR.strings.riwaq_next_episode,
+                            episode,
+                            DateUtils.getRelativeTimeSpanString(
+                                airingAt,
+                                System.currentTimeMillis(),
+                                DateUtils.MINUTE_IN_MILLIS,
+                            ).toString(),
                         ),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
                 if (entry != null) {
@@ -199,15 +220,15 @@ private fun MediaContent(
                             fontWeight = FontWeight.Bold,
                         )
                         FilledTonalButton(
-                            onClick = { onSave(entry.next(item.chapters)) },
-                            enabled = !saving && (item.chapters == null || entry.progress < item.chapters),
+                            onClick = { onSave(entry.next(item.total)) },
+                            enabled = !saving && (item.total == null || entry.progress < item.total),
                         ) {
                             Text(text = "+")
                         }
                     }
                 }
                 FilledTonalButton(onClick = onClickEdit, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
-                    val label = listStatuses.firstOrNull { it.first == entry?.status }?.second
+                    val label = listStatuses(item.anime).firstOrNull { it.first == entry?.status }?.second
                     Text(
                         text = if (entry != null && label != null) {
                             "${stringResource(MR.strings.riwaq_edit_entry)} (${stringResource(label)})"
@@ -215,6 +236,24 @@ private fun MediaContent(
                             stringResource(MR.strings.riwaq_add_entry)
                         },
                     )
+                }
+            }
+        }
+        if (details.officialLinks.isNotEmpty()) {
+            item(key = "official") {
+                SectionTitle(
+                    text = stringResource(if (item.anime) MR.strings.riwaq_official_watch else MR.strings.riwaq_official),
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    details.officialLinks.forEach { (label, url) ->
+                        OutlinedButton(onClick = { onOpenUrl(url) }) { Text(text = label) }
+                    }
                 }
             }
         }
@@ -229,24 +268,6 @@ private fun MediaContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-        }
-        if (details.officialLinks.isNotEmpty()) {
-            item(key = "official") {
-                SectionTitle(
-                    text = stringResource(MR.strings.riwaq_official),
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    details.officialLinks.forEach { (label, url) ->
-                        OutlinedButton(onClick = { onOpenUrl(url) }) { Text(text = label) }
-                    }
-                }
             }
         }
         if (details.characters.isNotEmpty()) {
@@ -277,6 +298,7 @@ private fun MediaContent(
                 }
             }
         }
+        shelf("related", details.related, onClickItem) { stringResource(MR.strings.riwaq_related) }
         shelf("recommendations", details.recommendations, onClickItem) {
             stringResource(MR.strings.riwaq_recommendations)
         }
@@ -354,7 +376,12 @@ private fun Header(details: AniListMediaViewModel.Details) {
                     MediaStatus.NOT_YET_RELEASED -> stringResource(MR.strings.riwaq_upcoming)
                     else -> null
                 }
-                val chapters = item.chapters?.let { stringResource(MR.strings.riwaq_chapter_count, it) }
+                val chapters = item.total?.let { 
+                    stringResource(
+                        if (item.anime) MR.strings.riwaq_episode_count else MR.strings.riwaq_chapter_count,
+                        it,
+                    )
+                }
                 Text(
                     text = listOfNotNull(
                         details.averageScore?.let { "$it%" },
@@ -387,6 +414,7 @@ private fun Description(html: String) {
 
 @Composable
 private fun EntryDialog(
+    anime: Boolean,
     entry: AniListMediaViewModel.Entry,
     onDismiss: () -> Unit,
     onSave: (AniListMediaViewModel.Entry) -> Unit,
@@ -404,7 +432,7 @@ private fun EntryDialog(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    listStatuses.forEach { (value, label) ->
+                    listStatuses(anime).forEach { (value, label) ->
                         FilterChip(
                             selected = status == value,
                             onClick = { status = value },
@@ -415,7 +443,7 @@ private fun EntryDialog(
                 OutlinedTextField(
                     value = progress,
                     onValueChange = { value -> progress = value.filter(Char::isDigit).take(5) },
-                    label = { Text(text = stringResource(MR.strings.riwaq_chapters)) },
+                    label = { Text(text = stringResource(if (anime) MR.strings.riwaq_episodes else MR.strings.riwaq_chapters)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                 )

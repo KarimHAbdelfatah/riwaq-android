@@ -129,6 +129,11 @@ data object SettingsTrackingScreen : SearchableSettings {
 
         return listOf(
             Preference.PreferenceItem.SwitchPreference(
+                preference = trackPreferences.autoLinkAniList,
+                title = stringResource(MR.strings.riwaq_auto_link),
+                subtitle = stringResource(MR.strings.riwaq_auto_link_summary),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.autoUpdateTrack,
                 title = stringResource(MR.strings.pref_auto_update_manga_sync),
             ),

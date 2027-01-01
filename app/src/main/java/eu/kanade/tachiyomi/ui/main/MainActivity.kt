@@ -84,6 +84,7 @@ import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreDeepLink
 import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
+import eu.kanade.tachiyomi.data.track.anilist.AniListAlertWorker
 import eu.kanade.tachiyomi.data.updater.AppUpdateWorker
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
@@ -110,6 +111,7 @@ import mihon.app.di.AppGraph
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.core.migration.Migrator
+import mihon.core.navigation.AniListMediaRoute
 import mihon.core.navigation.AssistContentManager
 import mihon.core.navigation.BrowseSourceRoute
 import mihon.core.navigation.DeepLinkRoute
@@ -435,6 +437,7 @@ class MainActivity : BaseActivity() {
 
         // App updates
         LaunchedEffect(Unit) {
+            AniListAlertWorker.setupTask(context)
             if (!updaterEnabled) return@LaunchedEffect
             AppUpdateWorker.setupTask(context)
             var lastCheck: Long? = null
@@ -701,6 +704,14 @@ class MainActivity : BaseActivity() {
                 }
                 null
             }
+            INTENT_ANILIST_MEDIA -> {
+                val mediaId = intent.getIntExtra(INTENT_ANILIST_MEDIA_ID, -1)
+                if (mediaId > 0) {
+                    navigator.popToRoot()
+                    navigator.push(AniListMediaRoute(mediaId))
+                }
+                null
+            }
             INTENT_APP_UPDATE -> {
                 // Looks the release up again, as other apps can send this intent too
                 lifecycleScope.launch {
@@ -763,6 +774,8 @@ class MainActivity : BaseActivity() {
     }
 
     companion object {
+        const val INTENT_ANILIST_MEDIA = "app.riwaq.SHOW_ANILIST_MEDIA"
+        const val INTENT_ANILIST_MEDIA_ID = "mediaId"
         const val INTENT_APP_UPDATE = "app.riwaq.SHOW_APP_UPDATE"
         const val INTENT_SEARCH = "eu.kanade.tachiyomi.SEARCH"
         const val INTENT_SEARCH_QUERY = "query"

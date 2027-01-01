@@ -20,6 +20,7 @@ import kotlinx.serialization.json.Json
 import mihon.graphql.anilist.fragment.ListEntryFragment
 import mihon.graphql.anilist.type.MediaListStatus
 import mihon.graphql.anilist.type.MediaSort
+import mihon.graphql.anilist.type.MediaType
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -230,19 +231,29 @@ class Anilist(
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
+    /** AniList series whose Read button was tapped last, used to link the manga that gets added. */
+    @Volatile
+    var lastReadRequest: ReadRequest? = null
+
+    data class ReadRequest(val mediaId: Int, val titles: List<String>)
+
     /** Emits after this app changed something in the user's AniList list. */
     val listChanges: SharedFlow<Unit> = _listChanges.asSharedFlow()
 
-    suspend fun getHome() = api.getHome(getUsername().toInt())
+    suspend fun getHome(type: MediaType) = api.getHome(getUsername().toInt(), type)
 
     suspend fun getProfile() = api.getProfile()
 
-    suspend fun getList() = api.getList(getUsername().toInt())
+    suspend fun getList(type: MediaType) = api.getList(getUsername().toInt(), type)
+
+    suspend fun getAlerts() = api.getAlerts(getUsername().toInt())
+
+    suspend fun findByTitle(title: String) = api.findByTitle(title)
 
     suspend fun getMedia(id: Int) = api.getMedia(id)
 
-    suspend fun browse(page: Int, search: String?, genre: String?, sort: MediaSort) =
-        api.browse(page, search, genre, sort)
+    suspend fun browse(type: MediaType, page: Int, search: String?, genre: String?, sort: MediaSort) =
+        api.browse(type, page, search, genre, sort)
 
     suspend fun saveEntry(mediaId: Int, status: MediaListStatus, progress: Int, score: Int): ListEntryFragment? {
         return api.saveEntry(mediaId, status, progress, score)

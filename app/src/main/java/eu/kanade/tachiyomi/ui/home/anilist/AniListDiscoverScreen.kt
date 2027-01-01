@@ -29,6 +29,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -37,12 +38,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.core.navigation.AniListMediaRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.graphql.anilist.type.MediaSort
+import mihon.graphql.anilist.type.MediaType
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.common.util.system.logcat
@@ -71,6 +74,7 @@ private val GENRES = listOf(
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class AniListDiscoverViewModel(
     private val trackerManager: TrackerManager,
+    private val preferences: BasePreferences,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(State())
@@ -79,8 +83,15 @@ class AniListDiscoverViewModel(
     private var loadJob: Job? = null
 
     init {
-        restart()
+        viewModelScope.launch {
+            preferences.aniListShowAnime.changes().distinctUntilChanged().collect { anime ->
+                _state.update { it.copy(anime = anime) }
+                restart()
+            }
+        }
     }
+
+    fun setAnime(anime: Boolean) = preferences.aniListShowAnime.set(anime)
 
     fun setSort(sort: DiscoverSort) {
         _state.update { it.copy(sort = sort) }
@@ -116,6 +127,7 @@ class AniListDiscoverViewModel(
         loadJob = viewModelScope.launch {
             val result = try {
                 trackerManager.aniList.browse(
+                    type = if (current.anime) MediaType.ANIME else MediaType.MANGA,
                     page = current.page + 1,
                     search = current.searched,
                     genre = current.genre,
@@ -145,6 +157,7 @@ class AniListDiscoverViewModel(
 
     @Immutable
     data class State(
+        val anime: Boolean = false,
         val sort: DiscoverSort = DiscoverSort.Trending,
         val genre: String? = null,
         val query: String? = null,
@@ -177,6 +190,7 @@ fun AniListDiscoverScreen() {
         },
     ) { contentPadding ->
         Column(modifier = Modifier.padding(contentPadding)) {
+            MediaToggle(anime = state.anime, onChange = viewModel::setAnime)
             if (state.searched == null) {
                 ChipRow {
                     DiscoverSort.entries.forEach { sort ->

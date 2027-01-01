@@ -13,12 +13,31 @@ query AniListGetProfile {
           ...HomeMangaFragment
         }
       }
+      anime(page: 1, perPage: 25) {
+        nodes {
+          ...HomeMangaFragment
+        }
+      }
     }
     statistics {
       manga {
         count
         chaptersRead
         volumesRead
+        meanScore
+        statuses {
+          status
+          count
+        }
+        genres(limit: 6, sort: [COUNT_DESC]) {
+          genre
+          count
+        }
+      }
+      anime {
+        count
+        episodesWatched
+        minutesWatched
         meanScore
         statuses {
           status

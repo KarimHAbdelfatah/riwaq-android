@@ -1,8 +1,19 @@
 query AniListGetMedia(
   $id: Int!,
 ) {
-  Media(id: $id, type: MANGA) {
+  Media(id: $id) {
     ...HomeMangaFragment
+    ...MediaTitlesFragment
+    nextAiringEpisode {
+      episode
+      airingAt
+    }
+    relations {
+      nodes {
+        ...HomeMangaFragment
+        isAdult
+      }
+    }
     description(asHtml: false)
     genres
     averageScore
@@ -36,7 +47,6 @@ query AniListGetMedia(
       nodes {
         mediaRecommendation {
           ...HomeMangaFragment
-          type
           isAdult
         }
       }

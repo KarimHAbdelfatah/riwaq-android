@@ -1,0 +1,16 @@
+fragment AlertEntryFragment on MediaList {
+  progress
+  media {
+    id
+    type
+    title {
+      userPreferred
+    }
+    status
+    chapters
+    episodes
+    nextAiringEpisode {
+      episode
+    }
+  }
+}

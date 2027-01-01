@@ -1,9 +1,10 @@
 query AniListGetList(
   $user_id: Int!,
+  $type: MediaType!,
 ) {
   MediaListCollection(
     userId: $user_id,
-    type: MANGA,
+    type: $type,
     sort: [UPDATED_TIME_DESC],
   ) {
     lists {

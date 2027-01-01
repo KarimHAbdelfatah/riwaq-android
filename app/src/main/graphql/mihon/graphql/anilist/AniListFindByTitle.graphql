@@ -1,0 +1,14 @@
+query AniListFindByTitle(
+  $search: String!,
+) {
+  Page(page: 1, perPage: 15) {
+    media(
+      type: MANGA,
+      format_not_in: [NOVEL],
+      search: $search,
+      sort: [SEARCH_MATCH],
+    ) {
+      ...MediaTitlesFragment
+    }
+  }
+}

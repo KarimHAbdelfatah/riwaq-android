@@ -1,5 +1,6 @@
 fragment HomeMangaFragment on Media {
   id
+  type
   title {
     userPreferred
   }
@@ -8,4 +9,5 @@ fragment HomeMangaFragment on Media {
   }
   bannerImage
   chapters
+  episodes
 }

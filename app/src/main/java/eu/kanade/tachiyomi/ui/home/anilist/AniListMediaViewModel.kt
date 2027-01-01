@@ -10,7 +10,9 @@ import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
+import eu.kanade.domain.track.interactor.allTitles
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +24,6 @@ import mihon.graphql.anilist.fragment.ListEntryFragment
 import mihon.graphql.anilist.type.ExternalLinkType
 import mihon.graphql.anilist.type.MediaListStatus
 import mihon.graphql.anilist.type.MediaStatus
-import mihon.graphql.anilist.type.MediaType
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.track.interactor.GetTracksPerManga
@@ -57,8 +58,17 @@ class AniListMediaViewModel(
                 _state.update { it.copy(loading = false) }
                 return@launch
             }
+            val item = media.homeMangaFragment.toItem()
+            val titles = media.mediaTitlesFragment
             val details = Details(
-                item = media.homeMangaFragment.toItem(),
+                item = item,
+                titles = titles.allTitles(),
+                nextEpisode = media.nextAiringEpisode?.let { it.episode to it.airingAt * 1000L },
+                related = media.relations?.nodes.orEmpty()
+                    .filterNotNull()
+                    .filter { it.isAdult != true }
+                    .map { it.homeMangaFragment.toItem() }
+                    .distinctBy { it.id },
                 description = media.description.orEmpty(),
                 genres = media.genres.orEmpty().filterNotNull(),
                 averageScore = media.averageScore,
@@ -77,8 +87,9 @@ class AniListMediaViewModel(
                 },
                 recommendations = media.recommendations?.nodes.orEmpty()
                     .mapNotNull { it?.mediaRecommendation }
-                    .filter { it.type == MediaType.MANGA && it.isAdult != true }
+                    .filter { it.isAdult != true }
                     .map { it.homeMangaFragment.toItem() }
+                    .filter { it.anime == item.anime }
                     .distinctBy { it.id },
             )
             _state.update {
@@ -93,6 +104,14 @@ class AniListMediaViewModel(
         }
         if (saved != null) _state.update { it.copy(entry = saved.toEntry()) }
         return saved != null
+    }
+
+    /**
+     * Remembers this series, so the manga added to the library next can be linked to it.
+     */
+    fun onReadRequested() {
+        val titles = _state.value.details?.titles ?: return
+        trackerManager.aniList.lastReadRequest = Anilist.ReadRequest(mediaId, titles)
     }
 
     /**
@@ -132,6 +151,9 @@ class AniListMediaViewModel(
     @Immutable
     data class Details(
         val item: AniListItem,
+        val titles: List<String>,
+        val nextEpisode: Pair<Int, Long>?,
+        val related: List<AniListItem>,
         val description: String,
         val genres: List<String>,
         val averageScore: Int?,

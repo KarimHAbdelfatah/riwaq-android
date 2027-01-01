@@ -36,6 +36,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -44,12 +45,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.core.navigation.AniListMediaRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.graphql.anilist.type.MediaListStatus
+import mihon.graphql.anilist.type.MediaType
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.common.util.system.logcat
@@ -65,6 +68,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class AniListListViewModel(
     private val trackerManager: TrackerManager,
+    private val preferences: BasePreferences,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(State())
@@ -73,18 +77,25 @@ class AniListListViewModel(
     private var refreshJob: Job? = null
 
     init {
-        refresh()
+        viewModelScope.launch {
+            preferences.aniListShowAnime.changes().distinctUntilChanged().collect { anime ->
+                _state.value = State(anime = anime)
+                refresh()
+            }
+        }
         viewModelScope.launch {
             trackerManager.aniList.listChanges.collect { refresh() }
         }
     }
+
+    fun setAnime(anime: Boolean) = preferences.aniListShowAnime.set(anime)
 
     fun refresh() {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             val collection = try {
-                trackerManager.aniList.getList()
+                trackerManager.aniList.getList(if (_state.value.anime) MediaType.ANIME else MediaType.MANGA)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -109,12 +120,13 @@ class AniListListViewModel(
                 }
                 .distinctBy { (_, item) -> item.id }
                 .groupBy({ it.first }, { it.second })
-            _state.update { State(loading = false, lists = lists) }
+            _state.update { State(anime = it.anime, loading = false, lists = lists) }
         }
     }
 
     @Immutable
     data class State(
+        val anime: Boolean = false,
         val loading: Boolean = true,
         val failed: Boolean = false,
         val lists: Map<MediaListStatus, List<AniListItem>>? = null,
@@ -144,7 +156,11 @@ fun AniListListScreen() {
             SearchToolbar(
                 searchQuery = query,
                 onChangeSearchQuery = { query = it },
-                titleContent = { AppBarTitle(stringResource(MR.strings.riwaq_my_list)) },
+                titleContent = { 
+                    AppBarTitle(
+                        stringResource(if (state.anime) MR.strings.riwaq_my_anime_list else MR.strings.riwaq_my_list),
+                    )
+                },
                 navigateUp = { navigator.pop() },
                 actions = {
                     Box {
@@ -172,13 +188,14 @@ fun AniListListScreen() {
         when {
             lists != null -> {
                 Column(modifier = Modifier.padding(contentPadding)) {
+                    MediaToggle(anime = state.anime, onChange = viewModel::setAnime)
                     Row(
                         modifier = Modifier
                             .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        listStatuses.forEach { (value, label) ->
+                        listStatuses(state.anime).forEach { (value, label) ->
                             FilterChip(
                                 selected = status == value,
                                 onClick = { status = value },

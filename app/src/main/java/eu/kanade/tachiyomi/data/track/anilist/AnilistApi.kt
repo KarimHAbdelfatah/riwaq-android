@@ -16,6 +16,8 @@ import kotlinx.datetime.number
 import mihon.graphql.anilist.AniListAddMangaMutation
 import mihon.graphql.anilist.AniListBrowseQuery
 import mihon.graphql.anilist.AniListDeleteMangaMutation
+import mihon.graphql.anilist.AniListFindByTitleQuery
+import mihon.graphql.anilist.AniListGetAlertsQuery
 import mihon.graphql.anilist.AniListGetCurrentUserQuery
 import mihon.graphql.anilist.AniListGetHomeQuery
 import mihon.graphql.anilist.AniListGetLibMangaQuery
@@ -26,10 +28,13 @@ import mihon.graphql.anilist.AniListGetProfileQuery
 import mihon.graphql.anilist.AniListSaveEntryMutation
 import mihon.graphql.anilist.AniListSearchMangaQuery
 import mihon.graphql.anilist.AniListUpdateMangaMutation
+import mihon.graphql.anilist.fragment.AlertEntryFragment
 import mihon.graphql.anilist.fragment.ListEntryFragment
+import mihon.graphql.anilist.fragment.MediaTitlesFragment
 import mihon.graphql.anilist.type.FuzzyDateInput
 import mihon.graphql.anilist.type.MediaListStatus
 import mihon.graphql.anilist.type.MediaSort
+import mihon.graphql.anilist.type.MediaType
 import okhttp3.OkHttpClient
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.track.model.TrackDate
@@ -195,9 +200,9 @@ class AnilistApi(
             }
     }
 
-    suspend fun getHome(userId: Int): AniListGetHomeQuery.Data? {
+    suspend fun getHome(userId: Int, type: MediaType): AniListGetHomeQuery.Data? {
         return graphQlClient
-            .query(AniListGetHomeQuery(user_id = userId))
+            .query(AniListGetHomeQuery(user_id = userId, type = type))
             .execute()
             .dataOrElse(
                 errorLog = "AniList: Failed to get home lists",
@@ -211,8 +216,8 @@ class AnilistApi(
             .dataOrElse(errorLog = "AniList: Failed to get profile", default = { null }) { it.Viewer }
     }
 
-    suspend fun getList(userId: Int): AniListGetListQuery.MediaListCollection? {
-        return graphQlClient.query(AniListGetListQuery(user_id = userId))
+    suspend fun getList(userId: Int, type: MediaType): AniListGetListQuery.MediaListCollection? {
+        return graphQlClient.query(AniListGetListQuery(user_id = userId, type = type))
             .execute()
             .dataOrElse(errorLog = "AniList: Failed to get list", default = { null }) { it.MediaListCollection }
     }
@@ -223,11 +228,18 @@ class AnilistApi(
             .dataOrElse(errorLog = "AniList: Failed to get media", default = { null }) { it.Media }
     }
 
-    suspend fun browse(page: Int, search: String?, genre: String?, sort: MediaSort): AniListBrowseQuery.Page? {
+    suspend fun browse(
+        type: MediaType,
+        page: Int,
+        search: String?,
+        genre: String?,
+        sort: MediaSort,
+    ): AniListBrowseQuery.Page? {
         return graphQlClient
             .query(
                 AniListBrowseQuery(
                     page = page,
+                    type = type,
                     search = Optional.presentIfNotNull(search),
                     genre = Optional.presentIfNotNull(genre),
                     sort = listOf(sort),
@@ -235,6 +247,26 @@ class AnilistApi(
             )
             .execute()
             .dataOrElse(errorLog = "AniList: Failed to browse", default = { null }) { it.Page }
+    }
+
+    suspend fun findByTitle(title: String): List<MediaTitlesFragment> {
+        return graphQlClient.query(AniListFindByTitleQuery(search = title))
+            .execute()
+            .dataOrElse(errorLog = "AniList: Failed to find title", default = { null }) { it.Page?.media }
+            .orEmpty()
+            .mapNotNull { it?.mediaTitlesFragment }
+    }
+
+    suspend fun getAlerts(userId: Int): List<AlertEntryFragment>? {
+        return graphQlClient.query(AniListGetAlertsQuery(user_id = userId))
+            .execute()
+            .dataOrElse(errorLog = "AniList: Failed to get alerts", default = { null }) { data ->
+                val manga = data.manga?.lists.orEmpty().flatMap { it?.entries.orEmpty() }
+                    .mapNotNull { it?.alertEntryFragment }
+                val anime = data.anime?.lists.orEmpty().flatMap { it?.entries.orEmpty() }
+                    .mapNotNull { it?.alertEntryFragment }
+                manga + anime
+            }
     }
 
     suspend fun saveEntry(mediaId: Int, status: MediaListStatus, progress: Int, score: Int): ListEntryFragment? {

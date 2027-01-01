@@ -1,5 +1,6 @@
 query AniListBrowse(
   $page: Int!,
+  $type: MediaType!,
   $search: String,
   $genre: String,
   $sort: [MediaSort!]!,
@@ -9,8 +10,8 @@ query AniListBrowse(
       hasNextPage
     }
     media(
-      type: MANGA,
-      format_not_in: [NOVEL],
+      type: $type,
+      format_not_in: [NOVEL, MUSIC],
       isAdult: false,
       search: $search,
       genre: $genre,

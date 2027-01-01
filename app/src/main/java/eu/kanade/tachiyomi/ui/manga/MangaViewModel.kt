@@ -32,6 +32,7 @@ import eu.kanade.domain.manga.model.chaptersFiltered
 import eu.kanade.domain.manga.model.downloadedFilter
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.AddTracks
+import eu.kanade.domain.track.interactor.AutoLinkAniList
 import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.model.AutoTrackState
@@ -138,6 +139,7 @@ class MangaViewModel(
     private val getCategories: GetCategories,
     private val getTracks: GetTracks,
     private val addTracks: AddTracks,
+    private val autoLinkAniList: AutoLinkAniList,
     private val setMangaCategories: SetMangaCategories,
     private val filterChaptersForDownload: FilterChaptersForDownload,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
@@ -463,6 +465,7 @@ class MangaViewModel(
 
                 // Finally match with enhanced tracking when available
                 appScope.launch { addTracks.bindEnhancedTrackers(manga, state.source) }
+                appScope.launch { autoLinkAniList.await(manga) }
             }
         }
     }

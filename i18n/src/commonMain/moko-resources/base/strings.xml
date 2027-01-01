@@ -1115,7 +1115,7 @@
     <string name="riwaq_home_login">Log in to AniList to see your lists here</string>
     <string name="riwaq_home_login_action">Log in with AniList</string>
     <string name="riwaq_home_login_unset">AniList login is not set up in this build yet</string>
-    <string name="riwaq_home_error">Could not load your AniList lists</string>
+    <string name="riwaq_home_error">Could not load from AniList</string>
     <string name="riwaq_home_trending">Trending on AniList</string>
     <string name="riwaq_home_progress">%1$d of %2$s read</string>
     <string name="riwaq_channel_app_update">Riwaq updates</string>
@@ -1126,7 +1126,6 @@
     <string name="riwaq_my_list">My manga list</string>
     <string name="riwaq_discover">Discover</string>
     <string name="riwaq_search_hint">Search AniList</string>
-    <string name="riwaq_stat_manga">Manga</string>
     <string name="riwaq_stat_chapters">Chapters read</string>
     <string name="riwaq_stat_volumes">Volumes read</string>
     <string name="riwaq_stat_score">Mean score</string>
@@ -1138,12 +1137,12 @@
     <string name="riwaq_sort_updated">Last updated</string>
     <string name="riwaq_sort_title">Title</string>
     <string name="riwaq_sort_score">Your score</string>
-    <string name="riwaq_sort_progress">Chapters read</string>
+    <string name="riwaq_sort_progress">Progress</string>
     <string name="riwaq_trending">Trending</string>
     <string name="riwaq_popular">Popular</string>
     <string name="riwaq_top_rated">Top rated</string>
     <string name="riwaq_newest">Newest</string>
-    <string name="riwaq_no_results">No manga found</string>
+    <string name="riwaq_no_results">Nothing found</string>
     <string name="riwaq_read">Read</string>
     <string name="riwaq_open_library">Open in library</string>
     <string name="riwaq_edit_entry">Edit list entry</string>
@@ -1160,4 +1159,25 @@
     <string name="riwaq_hiatus">On hiatus</string>
     <string name="riwaq_cancelled">Cancelled</string>
     <string name="riwaq_upcoming">Not out yet</string>
+    <string name="riwaq_manga">Manga</string>
+    <string name="riwaq_anime">Anime</string>
+    <string name="riwaq_my_anime_list">My anime list</string>
+    <string name="riwaq_my_lists">My lists</string>
+    <string name="riwaq_watching">Watching</string>
+    <string name="riwaq_plan_to_watch">Plan to watch</string>
+    <string name="riwaq_rewatching">Rewatching</string>
+    <string name="riwaq_home_progress_anime">%1$d of %2$s watched</string>
+    <string name="riwaq_stat_episodes">Episodes watched</string>
+    <string name="riwaq_stat_days">Days watched</string>
+    <string name="riwaq_episodes">Episodes</string>
+    <string name="riwaq_episode_count">%1$d episodes</string>
+    <string name="riwaq_next_episode">Episode %1$d: %2$s</string>
+    <string name="riwaq_official_watch">Watch officially</string>
+    <string name="riwaq_related">Related</string>
+    <string name="riwaq_auto_link">Link manga to AniList automatically</string>
+    <string name="riwaq_auto_link_summary">When you add a manga to your library and its title matches</string>
+    <string name="riwaq_auto_linked">Linked to AniList</string>
+    <string name="riwaq_channel_alerts">New episodes and chapters</string>
+    <string name="riwaq_alert_episode">Episode %1$d is out</string>
+    <string name="riwaq_alert_chapters">Now listed with %1$d chapters</string>
 </resources>

@@ -63,21 +63,37 @@ class AniListProfileViewModel(
                 _state.update { it.copy(loading = false, failed = true) }
                 return@launch
             }
-            val stats = viewer.statistics?.manga
+            val manga = viewer.statistics?.manga
+            val anime = viewer.statistics?.anime
             val profile = Profile(
                 name = viewer.name,
                 avatar = viewer.avatar?.large,
                 banner = viewer.bannerImage,
                 url = viewer.siteUrl,
-                count = stats?.count ?: 0,
-                chapters = stats?.chaptersRead ?: 0,
-                volumes = stats?.volumesRead ?: 0,
-                meanScore = stats?.meanScore ?: 0.0,
-                statuses = stats?.statuses.orEmpty()
-                    .mapNotNull { row -> row?.status?.let { it to row.count } }
-                    .toMap(),
-                genres = stats?.genres.orEmpty().mapNotNull { row -> row?.genre?.let { it to row.count } },
-                favourites = viewer.favourites?.manga?.nodes.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem() },
+                manga = Stats(
+                    count = manga?.count ?: 0,
+                    units = manga?.chaptersRead ?: 0,
+                    other = manga?.volumesRead ?: 0,
+                    meanScore = manga?.meanScore ?: 0.0,
+                    statuses = manga?.statuses.orEmpty()
+                        .mapNotNull { row -> row?.status?.let { it to row.count } }
+                        .toMap(),
+                    genres = manga?.genres.orEmpty().mapNotNull { row -> row?.genre?.let { it to row.count } },
+                    favourites = viewer.favourites?.manga?.nodes.orEmpty()
+                        .mapNotNull { it?.homeMangaFragment?.toItem() },
+                ),
+                anime = Stats(
+                    count = anime?.count ?: 0,
+                    units = anime?.episodesWatched ?: 0,
+                    other = (anime?.minutesWatched ?: 0) / MINUTES_PER_DAY,
+                    meanScore = anime?.meanScore ?: 0.0,
+                    statuses = anime?.statuses.orEmpty()
+                        .mapNotNull { row -> row?.status?.let { it to row.count } }
+                        .toMap(),
+                    genres = anime?.genres.orEmpty().mapNotNull { row -> row?.genre?.let { it to row.count } },
+                    favourites = viewer.favourites?.anime?.nodes.orEmpty()
+                        .mapNotNull { it?.homeMangaFragment?.toItem() },
+                ),
             )
             _state.update { it.copy(loading = false, failed = false, profile = profile) }
         }
@@ -89,9 +105,17 @@ class AniListProfileViewModel(
         val avatar: String?,
         val banner: String?,
         val url: String?,
+        val manga: Stats,
+        val anime: Stats,
+    )
+
+    @Immutable
+    data class Stats(
         val count: Int,
-        val chapters: Int,
-        val volumes: Int,
+        /** Chapters read or episodes watched */
+        val units: Int,
+        /** Volumes read or days watched */
+        val other: Int,
         val meanScore: Double,
         val statuses: Map<MediaListStatus, Int>,
         val genres: List<Pair<String, Int>>,
@@ -105,4 +129,8 @@ class AniListProfileViewModel(
         val failed: Boolean = false,
         val profile: Profile? = null,
     )
+
+    private companion object {
+        const val MINUTES_PER_DAY = 24 * 60
+    }
 }

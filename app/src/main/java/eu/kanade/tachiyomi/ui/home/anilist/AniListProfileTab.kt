@@ -21,6 +21,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -114,24 +117,28 @@ private fun ProfileContent(
     onClickAniList: () -> Unit,
     onClickItem: (AniListItem) -> Unit,
 ) {
+    var anime by rememberSaveable { mutableStateOf(false) }
+    val stats = if (anime) profile.anime else profile.manga
+
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item(key = "header") { ProfileHeader(profile) }
+        item(key = "toggle") { MediaToggle(anime = anime, onChange = { anime = it }) }
         item(key = "stats") {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Row {
-                    Stat(profile.count.toString(), stringResource(MR.strings.riwaq_stat_manga))
-                    Stat(profile.chapters.toString(), stringResource(MR.strings.riwaq_stat_chapters))
+                    Stat(stats.count.toString(), stringResource(if (anime) MR.strings.riwaq_anime else MR.strings.riwaq_manga))
+                    Stat(stats.units.toString(), stringResource(if (anime) MR.strings.riwaq_stat_episodes else MR.strings.riwaq_stat_chapters))
                 }
                 Row {
-                    Stat(profile.volumes.toString(), stringResource(MR.strings.riwaq_stat_volumes))
-                    Stat("${profile.meanScore}%", stringResource(MR.strings.riwaq_stat_score))
+                    Stat(stats.other.toString(), stringResource(if (anime) MR.strings.riwaq_stat_days else MR.strings.riwaq_stat_volumes))
+                    Stat("${stats.meanScore}%", stringResource(MR.strings.riwaq_stat_score))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(onClick = onClickList, modifier = Modifier.weight(1f)) {
-                        Text(text = stringResource(MR.strings.riwaq_my_list))
+                        Text(text = stringResource(MR.strings.riwaq_my_lists))
                     }
                     FilledTonalButton(onClick = onClickAniList, modifier = Modifier.weight(1f)) {
                         Text(text = stringResource(MR.strings.riwaq_view_anilist))
@@ -139,18 +146,18 @@ private fun ProfileContent(
                 }
             }
         }
-        items(items = listStatuses.filter { (status, _) -> (profile.statuses[status] ?: 0) > 0 }) { (status, label) ->
-            Bar(stringResource(label), profile.statuses[status] ?: 0, profile.count)
+        items(items = listStatuses(anime).filter { (status, _) -> (stats.statuses[status] ?: 0) > 0 }) { (status, label) ->
+            Bar(stringResource(label), stats.statuses[status] ?: 0, stats.count)
         }
-        shelf("favourites", profile.favourites, onClickItem) { stringResource(MR.strings.riwaq_favourites) }
-        if (profile.genres.isNotEmpty()) {
+        shelf("favourites", stats.favourites, onClickItem) { stringResource(MR.strings.riwaq_favourites) }
+        if (stats.genres.isNotEmpty()) {
             item(key = "genres") {
                 SectionTitle(
                     text = stringResource(MR.strings.riwaq_top_genres),
                     modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
                 )
             }
-            items(items = profile.genres) { (genre, count) -> Bar(genre, count, profile.count) }
+            items(items = stats.genres) { (genre, count) -> Bar(genre, count, stats.count) }
         }
         item(key = "end") { Box(modifier = Modifier.height(24.dp)) }
     }

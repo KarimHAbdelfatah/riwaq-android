@@ -1,9 +1,10 @@
 query AniListGetHome(
   $user_id: Int!,
+  $type: MediaType!,
 ) {
   MediaListCollection(
     userId: $user_id,
-    type: MANGA,
+    type: $type,
     status_in: [CURRENT, REPEATING, PLANNING],
     sort: [UPDATED_TIME_DESC],
   ) {
@@ -19,8 +20,8 @@ query AniListGetHome(
   }
   Page(perPage: 25) {
     media(
-      type: MANGA,
-      format_not_in: [NOVEL],
+      type: $type,
+      format_not_in: [NOVEL, MUSIC],
       isAdult: false,
       sort: [TRENDING_DESC],
     ) {

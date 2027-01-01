@@ -1,0 +1,18 @@
+query AniListGetAlerts(
+  $user_id: Int!,
+) {
+  manga: MediaListCollection(userId: $user_id, type: MANGA, status_in: [CURRENT, REPEATING]) {
+    lists {
+      entries {
+        ...AlertEntryFragment
+      }
+    }
+  }
+  anime: MediaListCollection(userId: $user_id, type: ANIME, status_in: [CURRENT, REPEATING]) {
+    lists {
+      entries {
+        ...AlertEntryFragment
+      }
+    }
+  }
+}

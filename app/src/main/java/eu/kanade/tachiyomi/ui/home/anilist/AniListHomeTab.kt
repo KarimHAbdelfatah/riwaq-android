@@ -98,6 +98,7 @@ fun AniListHomeTab() {
                     indicatorPadding = contentPadding,
                 ) {
                     HomeContent(
+                        onChangeAnime = viewModel::setAnime,
                         state = state,
                         contentPadding = contentPadding,
                         onClick = onClick,
@@ -120,6 +121,7 @@ fun AniListHomeTab() {
 
 @Composable
 private fun HomeContent(
+    onChangeAnime: (Boolean) -> Unit,
     state: AniListHomeViewModel.State,
     contentPadding: PaddingValues,
     onClick: (AniListItem) -> Unit,
@@ -132,6 +134,7 @@ private fun HomeContent(
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
     ) {
+        item(key = "toggle") { MediaToggle(anime = state.anime, onChange = onChangeAnime) }
         if (hero != null) {
             item(key = "hero") { Hero(item = hero, onClick = { onClick(hero) }) }
         }
@@ -141,15 +144,19 @@ private fun HomeContent(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Button(onClick = onClickList, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(MR.strings.riwaq_my_list))
+                    Text(text = stringResource(if (state.anime) MR.strings.riwaq_my_anime_list else MR.strings.riwaq_my_list))
                 }
                 FilledTonalButton(onClick = onClickDiscover, modifier = Modifier.weight(1f)) {
                     Text(text = stringResource(MR.strings.riwaq_discover))
                 }
             }
         }
-        shelf("reading", state.reading.filter { it != hero }, onClick) { stringResource(MR.strings.reading) }
-        shelf("planned", state.planned, onClick) { stringResource(MR.strings.plan_to_read) }
+        shelf("reading", state.reading.filter { it != hero }, onClick) {
+            stringResource(if (state.anime) MR.strings.riwaq_watching else MR.strings.reading)
+        }
+        shelf("planned", state.planned, onClick) {
+            stringResource(if (state.anime) MR.strings.riwaq_plan_to_watch else MR.strings.plan_to_read)
+        }
         shelf("trending", state.trending, onClick) { stringResource(MR.strings.riwaq_home_trending) }
     }
 }
@@ -197,8 +204,8 @@ private fun Hero(
                 color = Color.White,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            if (item.chapters != null && item.chapters > 0) {
-                val fraction = ((item.progress ?: 0).toFloat() / item.chapters).coerceIn(0f, 1f)
+            if (item.total != null && item.total > 0) {
+                val fraction = ((item.progress ?: 0).toFloat() / item.total).coerceIn(0f, 1f)
                 LinearProgressIndicator(
                     progress = { fraction },
                     modifier = Modifier
