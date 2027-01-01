@@ -84,6 +84,16 @@ class AniListMediaViewModel(
                         val url = link.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
                         url?.let { listOfNotNull(link.site, link.language).joinToString(", ") to it }
                     },
+                episodes = media.streamingEpisodes.orEmpty()
+                    .mapNotNull { episode ->
+                        val url = episode?.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                            ?: return@mapNotNull null
+                        StreamingEpisode(episode.title.orEmpty(), episode.thumbnail, url, episode.site)
+                    }
+                    .distinctBy { it.url }
+                    .sortedBy { episode ->
+                        EPISODE_NUMBER.find(episode.title)?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE
+                    },
                 characters = media.characters?.nodes.orEmpty().filterNotNull().map {
                     Character(it.id, it.name?.userPreferred.orEmpty(), it.image?.large)
                 },
@@ -150,6 +160,9 @@ class AniListMediaViewModel(
     data class Entry(val status: MediaListStatus, val progress: Int, val score: Int)
 
     @Immutable
+    data class StreamingEpisode(val title: String, val thumbnail: String?, val url: String, val site: String?)
+
+    @Immutable
     data class Character(val id: Int, val name: String, val image: String?)
 
     @Immutable
@@ -165,6 +178,7 @@ class AniListMediaViewModel(
         val year: Int?,
         val url: String?,
         val officialLinks: List<Pair<String, String>>,
+        val episodes: List<StreamingEpisode>,
         val characters: List<Character>,
         val recommendations: List<AniListItem>,
     )
@@ -175,4 +189,8 @@ class AniListMediaViewModel(
         val details: Details? = null,
         val entry: Entry? = null,
     )
+
+    private companion object {
+        val EPISODE_NUMBER = Regex("""(?i)episode\s+(\d+)""")
+    }
 }

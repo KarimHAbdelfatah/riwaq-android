@@ -1,8 +1,16 @@
 package eu.kanade.tachiyomi.ui.home.anilist
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -16,11 +24,18 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.data.track.anilist.AnilistApi
@@ -148,18 +163,54 @@ internal fun LazyListScope.shelf(
     }
 }
 
+/** Banner that slowly zooms in and out. */
+@Composable
+internal fun MovingBanner(image: String?, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "banner")
+    val scale by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 14_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "bannerScale",
+    )
+    AsyncImage(
+        model = image,
+        contentDescription = null,
+        modifier = modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        contentScale = ContentScale.Crop,
+    )
+}
+
+/** Lets a tile grow into place the first time it is shown. */
+@Composable
+private fun Modifier.enterAnimation(): Modifier {
+    val progress = remember { Animatable(0.86f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(durationMillis = 280)) }
+    return graphicsLayer {
+        scaleX = progress.value
+        scaleY = progress.value
+        alpha = ((progress.value - 0.86f) / 0.14f).coerceIn(0f, 1f)
+    }
+}
+
 @Composable
 internal fun MangaTile(
     item: AniListItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
+    Column(modifier = modifier.enterAnimation()) {
         MangaCover.Book(
             data = item.cover,
             modifier = Modifier.fillMaxWidth(),
             contentDescription = item.title,
-            shape = MaterialTheme.shapes.small,
+            shape = MaterialTheme.shapes.medium,
             onClick = onClick,
         )
         Text(

@@ -1195,4 +1195,11 @@
     <string name="riwaq_finished_episode">Which episode did you finish?</string>
     <string name="riwaq_finished_chapter">Which chapter did you finish?</string>
     <string name="riwaq_popular_now">Popular right now</string>
+    <string name="riwaq_calendar">Airing calendar</string>
+    <string name="riwaq_calendar_mine">My list</string>
+    <string name="riwaq_calendar_all">All anime</string>
+    <string name="riwaq_calendar_empty">No episodes on this day</string>
+    <string name="riwaq_my_videos">My videos</string>
+    <string name="riwaq_official_episodes">Official episodes</string>
+    <string name="riwaq_open_youtube">Open in YouTube</string>
 </resources>

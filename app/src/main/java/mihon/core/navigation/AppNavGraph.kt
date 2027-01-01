@@ -38,6 +38,7 @@ import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.deeplink.DeepLinkScreen
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
+import eu.kanade.tachiyomi.ui.home.anilist.AniListCalendarScreen
 import eu.kanade.tachiyomi.ui.home.anilist.AniListDiscoverScreen
 import eu.kanade.tachiyomi.ui.home.anilist.AniListListScreen
 import eu.kanade.tachiyomi.ui.home.anilist.AniListMediaScreen
@@ -99,6 +100,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
         AniListDiscoverScreen()
     }
 
+    entry<AniListCalendarRoute> {
+        AniListCalendarScreen()
+    }
     entry<AnimeLibraryRoute> {
         AnimeLibraryScreen()
     }

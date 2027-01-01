@@ -17,6 +17,7 @@ import mihon.graphql.anilist.AniListAddMangaMutation
 import mihon.graphql.anilist.AniListBrowseQuery
 import mihon.graphql.anilist.AniListDeleteMangaMutation
 import mihon.graphql.anilist.AniListFindByTitleQuery
+import mihon.graphql.anilist.AniListGetAiringQuery
 import mihon.graphql.anilist.AniListGetAlertsQuery
 import mihon.graphql.anilist.AniListGetCurrentUserQuery
 import mihon.graphql.anilist.AniListGetHomeQuery
@@ -247,6 +248,13 @@ class AnilistApi(
             )
             .execute()
             .dataOrElse(errorLog = "AniList: Failed to browse", default = { null }) { it.Page }
+    }
+
+    suspend fun getAiring(page: Int, from: Int, to: Int, ids: List<Int>?): AniListGetAiringQuery.Page? {
+        return graphQlClient
+            .query(AniListGetAiringQuery(page = page, from = from, to = to, ids = Optional.presentIfNotNull(ids)))
+            .execute()
+            .dataOrElse(errorLog = "AniList: Failed to get airing episodes", default = { null }) { it.Page }
     }
 
     suspend fun findByTitle(title: String, type: MediaType): List<MediaTitlesFragment> {

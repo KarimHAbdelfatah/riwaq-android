@@ -266,6 +266,8 @@ class Anilist(
             ?: throw Exception("Could not save $mediaId to AniList")
     }
 
+    suspend fun getAiring(page: Int, from: Int, to: Int, ids: List<Int>?) = api.getAiring(page, from, to, ids)
+
     suspend fun getMedia(id: Int) = api.getMedia(id)
 
     suspend fun browse(type: MediaType, page: Int, search: String?, genre: String?, sort: MediaSort) =

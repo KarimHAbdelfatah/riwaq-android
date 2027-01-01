@@ -943,4 +943,11 @@
     <string name="riwaq_finished_episode">ما آخر حلقة أنهيتها؟</string>
     <string name="riwaq_finished_chapter">ما آخر فصل أنهيته؟</string>
     <string name="riwaq_popular_now">الأكثر شعبية الآن</string>
+    <string name="riwaq_calendar">مواعيد العرض</string>
+    <string name="riwaq_calendar_mine">قائمتي</string>
+    <string name="riwaq_calendar_all">كل الأنمي</string>
+    <string name="riwaq_calendar_empty">لا توجد حلقات في هذا اليوم</string>
+    <string name="riwaq_my_videos">فيديوهاتي</string>
+    <string name="riwaq_official_episodes">الحلقات الرسمية</string>
+    <string name="riwaq_open_youtube">فتح في يوتيوب</string>
 </resources>

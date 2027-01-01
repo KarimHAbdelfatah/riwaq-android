@@ -48,6 +48,9 @@ data object AniListListRoute : NavKey
 data object AniListDiscoverRoute : NavKey
 
 @Serializable
+data object AniListCalendarRoute : NavKey
+
+@Serializable
 data object AnimeLibraryRoute : NavKey
 
 @Serializable

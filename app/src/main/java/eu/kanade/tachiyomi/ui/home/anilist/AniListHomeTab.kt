@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.ui.home.anilist
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +13,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -26,18 +32,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.ResultEffect
-import coil3.compose.AsyncImage
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import kotlinx.coroutines.delay
+import mihon.core.navigation.AniListCalendarRoute
 import mihon.core.navigation.AniListDiscoverRoute
 import mihon.core.navigation.AniListListRoute
 import mihon.core.navigation.AniListMediaRoute
@@ -104,6 +110,7 @@ fun AniListHomeTab() {
                         contentPadding = contentPadding,
                         onClick = onClick,
                         onClickList = { navigator.push(AniListListRoute) },
+                        onClickCalendar = { navigator.push(AniListCalendarRoute) },
                         onClickVideos = { navigator.push(AnimeLibraryRoute) },
                         onClickDiscover = { navigator.push(AniListDiscoverRoute) },
                     )
@@ -130,16 +137,18 @@ private fun HomeContent(
     onClickList: () -> Unit,
     onClickDiscover: () -> Unit,
     onClickVideos: () -> Unit,
+    onClickCalendar: () -> Unit,
 ) {
-    val hero = state.reading.firstOrNull { it.banner != null } ?: state.reading.firstOrNull()
+    // What the user is on now comes first, and trending fills an empty list
+    val heroes = state.reading.ifEmpty { state.trending }.take(HERO_COUNT)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
     ) {
         item(key = "toggle") { MediaToggle(anime = state.anime, onChange = onChangeAnime) }
-        if (hero != null) {
-            item(key = "hero") { Hero(item = hero, onClick = { onClick(hero) }) }
+        if (heroes.isNotEmpty()) {
+            item(key = "hero") { HeroPager(heroes, onClick) }
         }
         item(key = "buttons") {
             Row(
@@ -156,17 +165,20 @@ private fun HomeContent(
         }
         if (state.anime) {
             item(key = "videos") {
-                FilledTonalButton(
-                    onClick = onClickVideos,
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .fillMaxWidth(),
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(text = stringResource(MR.strings.riwaq_videos))
+                    FilledTonalButton(onClick = onClickCalendar, modifier = Modifier.weight(1f)) {
+                        Text(text = stringResource(MR.strings.riwaq_calendar))
+                    }
+                    FilledTonalButton(onClick = onClickVideos, modifier = Modifier.weight(1f)) {
+                        Text(text = stringResource(MR.strings.riwaq_my_videos))
+                    }
                 }
             }
         }
-        shelf("reading", state.reading.filter { it != hero }, onClick) {
+        shelf("reading", state.reading.drop(if (state.reading.size > HERO_COUNT) HERO_COUNT else 0), onClick) {
             stringResource(if (state.anime) MR.strings.riwaq_watching else MR.strings.reading)
         }
         shelf("planned", state.planned, onClick) {
@@ -179,25 +191,56 @@ private fun HomeContent(
 }
 
 @Composable
+private fun HeroPager(items: List<AniListItem>, onClick: (AniListItem) -> Unit) {
+    val pagerState = rememberPagerState { items.size }
+    val dragged by pagerState.interactionSource.collectIsDraggedAsState()
+
+    LaunchedEffect(pagerState.settledPage, dragged, items.size) {
+        if (dragged || items.size < 2) return@LaunchedEffect
+        delay(HERO_INTERVAL)
+        pagerState.animateScrollToPage((pagerState.settledPage + 1) % items.size)
+    }
+
+    Box {
+        HorizontalPager(state = pagerState, key = { items[it].id }) { page ->
+            Hero(item = items[page], onClick = { onClick(items[page]) })
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            repeat(items.size) { index ->
+                val selected = index == pagerState.currentPage
+                val width by animateDpAsState(if (selected) 22.dp else 7.dp, label = "indicator")
+                Box(
+                    modifier = Modifier
+                        .size(width = width, height = 7.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) Color.White else Color(0x80FFFFFF)),
+                )
+            }
+        }
+    }
+}
+
+private const val HERO_COUNT = 5
+private const val HERO_INTERVAL = 6_000L
+
+@Composable
 private fun Hero(
     item: AniListItem,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
-            .padding(horizontal = 16.dp, vertical = 8.dp)
             .fillMaxWidth()
-            .height(260.dp)
-            .clip(MaterialTheme.shapes.large)
+            .height(360.dp)
             .background(Color(0xFF8F1420))
             .clickable(onClick = onClick),
     ) {
-        AsyncImage(
-            model = item.banner ?: item.cover,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
+        MovingBanner(item.banner ?: item.cover)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -206,7 +249,7 @@ private fun Hero(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(16.dp),
+                .padding(start = 20.dp, end = 20.dp, bottom = 40.dp),
         ) {
             Text(
                 text = item.title,
@@ -216,13 +259,15 @@ private fun Hero(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = progressText(item),
-                color = Color.White,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (item.total != null && item.total > 0) {
-                val fraction = ((item.progress ?: 0).toFloat() / item.total).coerceIn(0f, 1f)
+            if (item.progress != null) {
+                Text(
+                    text = progressText(item),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (item.progress != null && item.total != null && item.total > 0) {
+                val fraction = (item.progress.toFloat() / item.total).coerceIn(0f, 1f)
                 LinearProgressIndicator(
                     progress = { fraction },
                     modifier = Modifier

@@ -23,6 +23,12 @@ query AniListGetMedia(
     startDate {
       year
     }
+    streamingEpisodes {
+      title
+      thumbnail
+      url
+      site
+    }
     externalLinks {
       url
       site

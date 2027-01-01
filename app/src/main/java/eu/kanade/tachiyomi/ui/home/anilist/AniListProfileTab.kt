@@ -168,15 +168,10 @@ private fun ProfileHeader(profile: AniListProfileViewModel.Profile) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(200.dp)
+            .height(260.dp)
             .background(Color(0xFF8F1420)),
     ) {
-        AsyncImage(
-            model = profile.banner,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
+        MovingBanner(profile.banner)
         Box(
             modifier = Modifier
                 .fillMaxSize()

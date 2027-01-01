@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -58,6 +60,8 @@ import coil3.compose.AsyncImage
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.tachiyomi.ui.anime.OfficialPlayerActivity
+import eu.kanade.tachiyomi.ui.anime.OfficialVideo
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.launch
@@ -142,7 +146,11 @@ fun AniListMediaScreen(mediaId: Int) {
                     onOpenUrl = { context.openInBrowser(it) },
                     onOpenOfficial = {
                         openedOfficial = true
-                        context.openInBrowser(it)
+                        if (OfficialVideo.embedUrl(it) != null) {
+                            context.startActivity(OfficialPlayerActivity.newIntent(context, it))
+                        } else {
+                            context.openInBrowser(it)
+                        }
                     },
                     onClickVideos = videos?.let { name -> { navigator.push(AnimeSeriesRoute(name)) } },
                     onClickItem = { navigator.push(AniListMediaRoute(it.id)) },
@@ -303,6 +311,51 @@ private fun MediaContent(
                 }
             }
         }
+        if (details.episodes.isNotEmpty()) {
+            item(key = "episodes") {
+                Column(modifier = Modifier.padding(top = 16.dp)) {
+                    SectionTitle(stringResource(MR.strings.riwaq_official_episodes))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(items = details.episodes, key = { it.url }) { episode ->
+                            Column(
+                                modifier = Modifier
+                                    .width(210.dp)
+                                    .clip(MaterialTheme.shapes.small)
+                                    .clickable { onOpenOfficial(episode.url) },
+                            ) {
+                                AsyncImage(
+                                    model = episode.thumbnail,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(16f / 9f)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    contentScale = ContentScale.Crop,
+                                )
+                                Text(
+                                    text = episode.title,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (episode.site != null) {
+                                    Text(
+                                        text = episode.site,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (details.description.isNotBlank()) {
             item(key = "description") { Description(details.description) }
         }
@@ -441,19 +494,14 @@ private fun Header(details: AniListMediaViewModel.Details) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(250.dp)
+            .height(340.dp)
             .background(Color(0xFF8F1420)),
     ) {
-        AsyncImage(
-            model = item.banner ?: item.cover,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
+        MovingBanner(item.banner ?: item.cover)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(0f to Color(0x66000000), 1f to Color(0xF2000000))),
+                .background(Brush.verticalGradient(0f to Color(0x33000000), 0.55f to Color(0x99000000), 1f to Color(0xF2000000))),
         )
         Row(
             modifier = Modifier

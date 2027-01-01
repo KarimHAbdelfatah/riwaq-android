@@ -1,0 +1,26 @@
+query AniListGetAiring(
+  $page: Int!,
+  $from: Int!,
+  $to: Int!,
+  $ids: [Int],
+) {
+  Page(page: $page, perPage: 50) {
+    pageInfo {
+      hasNextPage
+    }
+    airingSchedules(
+      airingAt_greater: $from,
+      airingAt_lesser: $to,
+      mediaId_in: $ids,
+      sort: [TIME],
+    ) {
+      id
+      airingAt
+      episode
+      media {
+        ...HomeMangaFragment
+        isAdult
+      }
+    }
+  }
+}
