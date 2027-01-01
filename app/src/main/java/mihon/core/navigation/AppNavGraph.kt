@@ -36,6 +36,9 @@ import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.deeplink.DeepLinkScreen
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
+import eu.kanade.tachiyomi.ui.home.anilist.AniListDiscoverScreen
+import eu.kanade.tachiyomi.ui.home.anilist.AniListListScreen
+import eu.kanade.tachiyomi.ui.home.anilist.AniListMediaScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.manga.notes.MangaNotesScreen
 import eu.kanade.tachiyomi.ui.manga.track.TrackInfoDialog
@@ -82,6 +85,16 @@ fun EntryProviderScope<NavKey>.appEntries() {
 
     entry<GlobalSearchRoute> { route ->
         GlobalSearchScreen(route.searchQuery, route.extensionFilter)
+    }
+
+    entry<AniListMediaRoute> { route ->
+        AniListMediaScreen(route.id)
+    }
+    entry<AniListListRoute> {
+        AniListListScreen()
+    }
+    entry<AniListDiscoverRoute> {
+        AniListDiscoverScreen()
     }
 
     entry<UpcomingRoute> {

@@ -1,0 +1,15 @@
+mutation AniListSaveEntry(
+  $media_id: Int!,
+  $status: MediaListStatus!,
+  $progress: Int!,
+  $score: Int!,
+) {
+  SaveMediaListEntry(
+    mediaId: $media_id,
+    status: $status,
+    progress: $progress,
+    scoreRaw: $score,
+  ) {
+    ...ListEntryFragment
+  }
+}

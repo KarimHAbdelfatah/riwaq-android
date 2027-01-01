@@ -39,6 +39,15 @@ data class GlobalSearchRoute(
 ) : NavKey
 
 @Serializable
+data class AniListMediaRoute(val id: Int) : NavKey
+
+@Serializable
+data object AniListListRoute : NavKey
+
+@Serializable
+data object AniListDiscoverRoute : NavKey
+
+@Serializable
 data object UpcomingRoute : NavKey
 
 @Serializable

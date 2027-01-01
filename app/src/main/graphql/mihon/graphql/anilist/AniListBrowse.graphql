@@ -1,0 +1,22 @@
+query AniListBrowse(
+  $page: Int!,
+  $search: String,
+  $genre: String,
+  $sort: [MediaSort!]!,
+) {
+  Page(page: $page, perPage: 30) {
+    pageInfo {
+      hasNextPage
+    }
+    media(
+      type: MANGA,
+      format_not_in: [NOVEL],
+      isAdult: false,
+      search: $search,
+      genre: $genre,
+      sort: $sort,
+    ) {
+      ...HomeMangaFragment
+    }
+  }
+}

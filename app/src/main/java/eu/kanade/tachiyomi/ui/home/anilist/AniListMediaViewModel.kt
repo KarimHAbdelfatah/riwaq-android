@@ -1,0 +1,152 @@
+package eu.kanade.tachiyomi.ui.home.anilist
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Assisted
+import dev.zacsweers.metro.AssistedFactory
+import dev.zacsweers.metro.AssistedInject
+import dev.zacsweers.metro.ContributesIntoMap
+import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
+import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import logcat.LogPriority
+import mihon.graphql.anilist.fragment.ListEntryFragment
+import mihon.graphql.anilist.type.ExternalLinkType
+import mihon.graphql.anilist.type.MediaListStatus
+import mihon.graphql.anilist.type.MediaStatus
+import mihon.graphql.anilist.type.MediaType
+import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.track.interactor.GetTracksPerManga
+
+@AssistedInject
+class AniListMediaViewModel(
+    @Assisted private val mediaId: Int,
+    private val trackerManager: TrackerManager,
+    private val getTracksPerManga: GetTracksPerManga,
+    private val getManga: GetManga,
+) : ViewModel() {
+
+    @AssistedFactory
+    @ManualViewModelAssistedFactoryKey
+    @ContributesIntoMap(AppScope::class)
+    interface Factory : ManualViewModelAssistedFactory {
+        fun create(mediaId: Int): AniListMediaViewModel
+    }
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    init {
+        load()
+    }
+
+    fun load() {
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true) }
+            val media = attempt("Failed to load AniList media") { trackerManager.aniList.getMedia(mediaId) }
+            if (media == null) {
+                _state.update { it.copy(loading = false) }
+                return@launch
+            }
+            val details = Details(
+                item = media.homeMangaFragment.toItem(),
+                description = media.description.orEmpty(),
+                genres = media.genres.orEmpty().filterNotNull(),
+                averageScore = media.averageScore,
+                status = media.status,
+                year = media.startDate?.year,
+                url = media.siteUrl,
+                officialLinks = media.externalLinks.orEmpty()
+                    .filterNotNull()
+                    .filter { it.type == ExternalLinkType.STREAMING }
+                    .mapNotNull { link ->
+                        val url = link.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                        url?.let { listOfNotNull(link.site, link.language).joinToString(", ") to it }
+                    },
+                characters = media.characters?.nodes.orEmpty().filterNotNull().map {
+                    Character(it.id, it.name?.userPreferred.orEmpty(), it.image?.large)
+                },
+                recommendations = media.recommendations?.nodes.orEmpty()
+                    .mapNotNull { it?.mediaRecommendation }
+                    .filter { it.type == MediaType.MANGA && it.isAdult != true }
+                    .map { it.homeMangaFragment.toItem() }
+                    .distinctBy { it.id },
+            )
+            _state.update {
+                it.copy(loading = false, details = details, entry = media.mediaListEntry?.listEntryFragment?.toEntry())
+            }
+        }
+    }
+
+    suspend fun save(entry: Entry): Boolean {
+        val saved = attempt("Failed to save AniList entry") {
+            trackerManager.aniList.saveEntry(mediaId, entry.status, entry.progress, entry.score)
+        }
+        if (saved != null) _state.update { it.copy(entry = saved.toEntry()) }
+        return saved != null
+    }
+
+    /**
+     * Returns the library entry tracked with this AniList series, if there is one.
+     */
+    suspend fun findLibraryMangaId(): Long? {
+        val trackerId = trackerManager.aniList.id
+        return getTracksPerManga.await()
+            .filterValues { tracks -> tracks.any { it.trackerId == trackerId && it.remoteId == mediaId.toLong() } }
+            .keys
+            .firstOrNull { getManga.await(it)?.favorite == true }
+    }
+
+    private suspend fun <T : Any> attempt(error: String, block: suspend () -> T?): T? {
+        return try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { error }
+            null
+        }
+    }
+
+    private fun ListEntryFragment.toEntry() = Entry(
+        status = status ?: MediaListStatus.CURRENT,
+        progress = progress ?: 0,
+        score = (scoreRaw ?: 0.0).toInt(),
+    )
+
+    @Immutable
+    data class Entry(val status: MediaListStatus, val progress: Int, val score: Int)
+
+    @Immutable
+    data class Character(val id: Int, val name: String, val image: String?)
+
+    @Immutable
+    data class Details(
+        val item: AniListItem,
+        val description: String,
+        val genres: List<String>,
+        val averageScore: Int?,
+        val status: MediaStatus?,
+        val year: Int?,
+        val url: String?,
+        val officialLinks: List<Pair<String, String>>,
+        val characters: List<Character>,
+        val recommendations: List<AniListItem>,
+    )
+
+    @Immutable
+    data class State(
+        val loading: Boolean = true,
+        val details: Details? = null,
+        val entry: Entry? = null,
+    )
+}

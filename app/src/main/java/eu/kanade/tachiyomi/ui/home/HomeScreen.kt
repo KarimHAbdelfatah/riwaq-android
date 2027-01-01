@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -41,6 +42,7 @@ import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.home.anilist.AniListHomeTab
+import eu.kanade.tachiyomi.ui.home.anilist.AniListProfileTab
 import eu.kanade.tachiyomi.ui.library.LibrarySearchEvent
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.more.MoreTab
@@ -57,6 +59,8 @@ import mihon.core.navigation.NavigatorDisplay
 import mihon.core.navigation.predictiveBackPop
 import mihon.core.navigation.rememberNavigator
 import mihon.core.navigation.rememberPredictiveBackNavEntryDecorator
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Person
 import mihon.presentation.core.util.isTabletUi
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
@@ -129,6 +133,17 @@ sealed interface TopLevelRoute : NavKey {
             return TabOptions(
                 title = stringResource(MR.strings.browse),
                 icon = rememberAnimatedVectorPainter(enter, exit, isSelected),
+            )
+        }
+    }
+
+    @Serializable
+    data object Profile : TopLevelRoute {
+        @Composable
+        override fun options(isSelected: Boolean): TabOptions {
+            return TabOptions(
+                title = stringResource(MR.strings.label_riwaq_profile),
+                icon = rememberVectorPainter(MaterialSymbols.Rounded.Person),
             )
         }
     }
@@ -216,6 +231,10 @@ fun HomeScreen() {
 
                 entry<TopLevelRoute.Browse> {
                     BrowseTab()
+                }
+
+                entry<TopLevelRoute.Profile> {
+                    AniListProfileTab()
                 }
 
                 entry<TopLevelRoute.More> {
@@ -369,8 +388,7 @@ private val spec = materialFadeThroughIn(
 private val TABS: List<TopLevelRoute> = listOf(
     TopLevelRoute.AniList,
     TopLevelRoute.Library,
-    TopLevelRoute.Updates,
-    TopLevelRoute.History,
     TopLevelRoute.Browse,
+    TopLevelRoute.Profile,
     TopLevelRoute.More,
 )

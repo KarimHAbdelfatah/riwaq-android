@@ -10,27 +10,26 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
-import mihon.graphql.anilist.fragment.HomeMangaFragment
 import mihon.graphql.anilist.type.MediaListStatus
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.manga.interactor.GetManga
-import tachiyomi.domain.track.interactor.GetTracksPerManga
+import kotlin.time.Duration.Companion.seconds
 
+@OptIn(FlowPreview::class)
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class AniListHomeViewModel(
     private val trackerManager: TrackerManager,
-    private val getTracksPerManga: GetTracksPerManga,
-    private val getManga: GetManga,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(State())
@@ -49,6 +48,9 @@ class AniListHomeViewModel(
                     _state.value = State(loggedIn = false)
                 }
             }
+        }
+        viewModelScope.launch {
+            trackerManager.aniList.listChanges.debounce(LIST_CHANGE_DELAY).collect { refresh() }
         }
     }
 
@@ -73,7 +75,7 @@ class AniListHomeViewModel(
                 .flatMap { it?.entries.orEmpty() }
                 .mapNotNull { entry ->
                     val media = entry?.media?.homeMangaFragment ?: return@mapNotNull null
-                    entry.status to media.toItem(entry.progress ?: 0)
+                    entry.status to media.toItem(progress = entry.progress ?: 0)
                 }
                 // The same series can be in more than one custom list
                 .distinctBy { (_, item) -> item.id }
@@ -91,57 +93,26 @@ class AniListHomeViewModel(
                         .filter { (status, _) -> status == MediaListStatus.PLANNING }
                         .map { it.second }
                         .take(MAX_PLANNED),
-                    trending = home.Page?.media.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem(null) },
+                    trending = home.Page?.media.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem() },
                 )
             }
         }
     }
-
-    /**
-     * Returns the library entry tracked with this AniList series, if there is one.
-     */
-    suspend fun findLibraryMangaId(aniListId: Int): Long? {
-        val trackerId = trackerManager.aniList.id
-        return getTracksPerManga.await()
-            .filterValues { tracks ->
-                tracks.any { it.trackerId == trackerId && it.remoteId == aniListId.toLong() }
-            }
-            .keys
-            .firstOrNull { getManga.await(it)?.favorite == true }
-    }
-
-    private fun HomeMangaFragment.toItem(progress: Int?) = Item(
-        id = id,
-        title = title?.userPreferred.orEmpty(),
-        cover = coverImage?.large,
-        banner = bannerImage,
-        progress = progress,
-        chapters = chapters,
-    )
-
-    @Immutable
-    data class Item(
-        val id: Int,
-        val title: String,
-        val cover: String?,
-        val banner: String?,
-        val progress: Int?,
-        val chapters: Int?,
-    )
 
     @Immutable
     data class State(
         val loggedIn: Boolean? = null,
         val loading: Boolean = false,
         val failed: Boolean = false,
-        val reading: List<Item> = emptyList(),
-        val planned: List<Item> = emptyList(),
-        val trending: List<Item> = emptyList(),
+        val reading: List<AniListItem> = emptyList(),
+        val planned: List<AniListItem> = emptyList(),
+        val trending: List<AniListItem> = emptyList(),
     ) {
         val isEmpty = reading.isEmpty() && planned.isEmpty() && trending.isEmpty()
     }
 
     private companion object {
         const val MAX_PLANNED = 50
+        val LIST_CHANGE_DELAY = 2.seconds
     }
 }

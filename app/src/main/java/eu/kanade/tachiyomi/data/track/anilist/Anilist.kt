@@ -12,7 +12,14 @@ import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.serialization.json.Json
+import mihon.graphql.anilist.fragment.ListEntryFragment
+import mihon.graphql.anilist.type.MediaListStatus
+import mihon.graphql.anilist.type.MediaSort
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -147,7 +154,7 @@ class Anilist(
     }
 
     private suspend fun add(track: Track): Track {
-        return api.addLibManga(track)
+        return api.addLibManga(track).also { _listChanges.tryEmit(Unit) }
     }
 
     override suspend fun update(track: Track, didReadChapter: Boolean): Track {
@@ -168,7 +175,7 @@ class Anilist(
             }
         }
 
-        return api.updateLibManga(track)
+        return api.updateLibManga(track).also { _listChanges.tryEmit(Unit) }
     }
 
     override suspend fun delete(track: DomainTrack) {
@@ -218,7 +225,29 @@ class Anilist(
         return track
     }
 
+    private val _listChanges = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /** Emits after this app changed something in the user's AniList list. */
+    val listChanges: SharedFlow<Unit> = _listChanges.asSharedFlow()
+
     suspend fun getHome() = api.getHome(getUsername().toInt())
+
+    suspend fun getProfile() = api.getProfile()
+
+    suspend fun getList() = api.getList(getUsername().toInt())
+
+    suspend fun getMedia(id: Int) = api.getMedia(id)
+
+    suspend fun browse(page: Int, search: String?, genre: String?, sort: MediaSort) =
+        api.browse(page, search, genre, sort)
+
+    suspend fun saveEntry(mediaId: Int, status: MediaListStatus, progress: Int, score: Int): ListEntryFragment? {
+        return api.saveEntry(mediaId, status, progress, score)
+            .also { if (it != null) _listChanges.tryEmit(Unit) }
+    }
 
     override suspend fun updateUserConfig() {
         val currentUser = api.getCurrentUser()

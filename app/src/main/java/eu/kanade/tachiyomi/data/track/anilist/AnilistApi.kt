@@ -14,14 +14,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.number
 import mihon.graphql.anilist.AniListAddMangaMutation
+import mihon.graphql.anilist.AniListBrowseQuery
 import mihon.graphql.anilist.AniListDeleteMangaMutation
 import mihon.graphql.anilist.AniListGetCurrentUserQuery
 import mihon.graphql.anilist.AniListGetHomeQuery
 import mihon.graphql.anilist.AniListGetLibMangaQuery
+import mihon.graphql.anilist.AniListGetListQuery
 import mihon.graphql.anilist.AniListGetMangaDetailsQuery
+import mihon.graphql.anilist.AniListGetMediaQuery
+import mihon.graphql.anilist.AniListGetProfileQuery
+import mihon.graphql.anilist.AniListSaveEntryMutation
 import mihon.graphql.anilist.AniListSearchMangaQuery
 import mihon.graphql.anilist.AniListUpdateMangaMutation
+import mihon.graphql.anilist.fragment.ListEntryFragment
 import mihon.graphql.anilist.type.FuzzyDateInput
+import mihon.graphql.anilist.type.MediaListStatus
+import mihon.graphql.anilist.type.MediaSort
 import okhttp3.OkHttpClient
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.track.model.TrackDate
@@ -195,6 +203,54 @@ class AnilistApi(
                 errorLog = "AniList: Failed to get home lists",
                 default = { null },
             ) { it }
+    }
+
+    suspend fun getProfile(): AniListGetProfileQuery.Viewer? {
+        return graphQlClient.query(AniListGetProfileQuery())
+            .execute()
+            .dataOrElse(errorLog = "AniList: Failed to get profile", default = { null }) { it.Viewer }
+    }
+
+    suspend fun getList(userId: Int): AniListGetListQuery.MediaListCollection? {
+        return graphQlClient.query(AniListGetListQuery(user_id = userId))
+            .execute()
+            .dataOrElse(errorLog = "AniList: Failed to get list", default = { null }) { it.MediaListCollection }
+    }
+
+    suspend fun getMedia(id: Int): AniListGetMediaQuery.Media? {
+        return graphQlClient.query(AniListGetMediaQuery(id = id))
+            .execute()
+            .dataOrElse(errorLog = "AniList: Failed to get media", default = { null }) { it.Media }
+    }
+
+    suspend fun browse(page: Int, search: String?, genre: String?, sort: MediaSort): AniListBrowseQuery.Page? {
+        return graphQlClient
+            .query(
+                AniListBrowseQuery(
+                    page = page,
+                    search = Optional.presentIfNotNull(search),
+                    genre = Optional.presentIfNotNull(genre),
+                    sort = listOf(sort),
+                ),
+            )
+            .execute()
+            .dataOrElse(errorLog = "AniList: Failed to browse", default = { null }) { it.Page }
+    }
+
+    suspend fun saveEntry(mediaId: Int, status: MediaListStatus, progress: Int, score: Int): ListEntryFragment? {
+        return graphQlClient
+            .mutation(
+                AniListSaveEntryMutation(
+                    media_id = mediaId,
+                    status = status,
+                    progress = progress,
+                    score = score,
+                ),
+            )
+            .execute()
+            .dataOrElse(errorLog = "AniList: Failed to save entry", default = { null }) {
+                it.SaveMediaListEntry?.listEntryFragment
+            }
     }
 
     private fun createFuzzyDate(trackDate: TrackDate?): FuzzyDateInput {

@@ -1,0 +1,108 @@
+package eu.kanade.tachiyomi.ui.home.anilist
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesIntoMap
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.binding
+import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import logcat.LogPriority
+import mihon.graphql.anilist.type.MediaListStatus
+import tachiyomi.core.common.util.system.logcat
+
+@Inject
+@ViewModelKey
+@ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
+class AniListProfileViewModel(
+    private val trackerManager: TrackerManager,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    private var refreshJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            trackerManager.aniList.isLoggedInFlow.collectLatest { loggedIn ->
+                if (loggedIn) {
+                    _state.update { it.copy(loggedIn = true) }
+                    refresh()
+                } else {
+                    refreshJob?.cancel()
+                    _state.value = State(loggedIn = false)
+                }
+            }
+        }
+    }
+
+    fun refresh() {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            _state.update { it.copy(loading = true) }
+            val viewer = try {
+                trackerManager.aniList.getProfile()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to load AniList profile" }
+                null
+            }
+            if (viewer == null) {
+                _state.update { it.copy(loading = false, failed = true) }
+                return@launch
+            }
+            val stats = viewer.statistics?.manga
+            val profile = Profile(
+                name = viewer.name,
+                avatar = viewer.avatar?.large,
+                banner = viewer.bannerImage,
+                url = viewer.siteUrl,
+                count = stats?.count ?: 0,
+                chapters = stats?.chaptersRead ?: 0,
+                volumes = stats?.volumesRead ?: 0,
+                meanScore = stats?.meanScore ?: 0.0,
+                statuses = stats?.statuses.orEmpty()
+                    .mapNotNull { row -> row?.status?.let { it to row.count } }
+                    .toMap(),
+                genres = stats?.genres.orEmpty().mapNotNull { row -> row?.genre?.let { it to row.count } },
+                favourites = viewer.favourites?.manga?.nodes.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem() },
+            )
+            _state.update { it.copy(loading = false, failed = false, profile = profile) }
+        }
+    }
+
+    @Immutable
+    data class Profile(
+        val name: String,
+        val avatar: String?,
+        val banner: String?,
+        val url: String?,
+        val count: Int,
+        val chapters: Int,
+        val volumes: Int,
+        val meanScore: Double,
+        val statuses: Map<MediaListStatus, Int>,
+        val genres: List<Pair<String, Int>>,
+        val favourites: List<AniListItem>,
+    )
+
+    @Immutable
+    data class State(
+        val loggedIn: Boolean? = null,
+        val loading: Boolean = false,
+        val failed: Boolean = false,
+        val profile: Profile? = null,
+    )
+}

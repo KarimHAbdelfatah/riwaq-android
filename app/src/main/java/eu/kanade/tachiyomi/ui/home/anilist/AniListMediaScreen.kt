@@ -1,0 +1,441 @@
+package eu.kanade.tachiyomi.ui.home.anilist
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
+import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.tachiyomi.util.system.openInBrowser
+import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.launch
+import mihon.core.navigation.AniListMediaRoute
+import mihon.core.navigation.GlobalSearchRoute
+import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.MangaRoute
+import mihon.graphql.anilist.type.MediaListStatus
+import mihon.graphql.anilist.type.MediaStatus
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Refresh
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.screens.EmptyScreenAction
+import tachiyomi.presentation.core.screens.LoadingScreen
+import kotlin.math.roundToInt
+
+@Composable
+fun AniListMediaScreen(mediaId: Int) {
+    val navigator = LocalNavigator.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val viewModel = assistedMetroViewModel<AniListMediaViewModel, AniListMediaViewModel.Factory> {
+        create(mediaId = mediaId)
+    }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val libraryId by produceState<Long?>(null) { value = viewModel.findLibraryMangaId() }
+    var editing by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+
+    val save: (AniListMediaViewModel.Entry) -> Unit = { entry ->
+        scope.launch {
+            saving = true
+            val saved = viewModel.save(entry)
+            saving = false
+            context.toast(if (saved) MR.strings.riwaq_saved else MR.strings.riwaq_save_failed)
+        }
+    }
+
+    Scaffold(
+        topBar = { scrollBehavior ->
+            AppBar(
+                title = state.details?.item?.title.orEmpty(),
+                navigateUp = { navigator.pop() },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { contentPadding ->
+        val details = state.details
+        when {
+            details != null -> {
+                MediaContent(
+                    details = details,
+                    entry = state.entry,
+                    inLibrary = libraryId != null,
+                    saving = saving,
+                    contentPadding = contentPadding,
+                    onClickRead = {
+                        scope.launch {
+                            val id = viewModel.findLibraryMangaId()
+                            navigator.push(if (id != null) MangaRoute(id) else GlobalSearchRoute(details.item.title))
+                        }
+                    },
+                    onClickEdit = { editing = true },
+                    onSave = save,
+                    onOpenUrl = { context.openInBrowser(it) },
+                    onClickItem = { navigator.push(AniListMediaRoute(it.id)) },
+                )
+            }
+            state.loading -> LoadingScreen(Modifier.padding(contentPadding))
+            else -> {
+                EmptyScreen(
+                    stringRes = MR.strings.riwaq_home_error,
+                    modifier = Modifier.padding(contentPadding),
+                    actions = listOf(
+                        EmptyScreenAction(
+                            stringRes = MR.strings.action_retry,
+                            icon = MaterialSymbols.Rounded.Refresh,
+                            onClick = viewModel::load,
+                        ),
+                    ),
+                )
+            }
+        }
+    }
+
+    if (editing) {
+        EntryDialog(
+            entry = state.entry ?: AniListMediaViewModel.Entry(MediaListStatus.PLANNING, 0, 0),
+            onDismiss = { editing = false },
+            onSave = {
+                editing = false
+                save(it)
+            },
+        )
+    }
+}
+
+@Composable
+private fun MediaContent(
+    details: AniListMediaViewModel.Details,
+    entry: AniListMediaViewModel.Entry?,
+    inLibrary: Boolean,
+    saving: Boolean,
+    contentPadding: PaddingValues,
+    onClickRead: () -> Unit,
+    onClickEdit: () -> Unit,
+    onSave: (AniListMediaViewModel.Entry) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onClickItem: (AniListItem) -> Unit,
+) {
+    val item = details.item
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+        item(key = "header") { Header(details) }
+        item(key = "actions") {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Button(onClick = onClickRead, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(
+                            if (inLibrary) MR.strings.riwaq_open_library else MR.strings.riwaq_read,
+                        ),
+                    )
+                }
+                if (entry != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { onSave(entry.copy(progress = entry.progress - 1)) },
+                            enabled = !saving && entry.progress > 0,
+                        ) {
+                            Text(text = "−")
+                        }
+                        Text(
+                            text = progressText(item.copy(progress = entry.progress)),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        FilledTonalButton(
+                            onClick = { onSave(entry.next(item.chapters)) },
+                            enabled = !saving && (item.chapters == null || entry.progress < item.chapters),
+                        ) {
+                            Text(text = "+")
+                        }
+                    }
+                }
+                FilledTonalButton(onClick = onClickEdit, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+                    val label = listStatuses.firstOrNull { it.first == entry?.status }?.second
+                    Text(
+                        text = if (entry != null && label != null) {
+                            "${stringResource(MR.strings.riwaq_edit_entry)} (${stringResource(label)})"
+                        } else {
+                            stringResource(MR.strings.riwaq_add_entry)
+                        },
+                    )
+                }
+            }
+        }
+        if (details.description.isNotBlank()) {
+            item(key = "description") { Description(details.description) }
+        }
+        if (details.genres.isNotEmpty()) {
+            item(key = "genres") {
+                Text(
+                    text = details.genres.joinToString(", "),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (details.officialLinks.isNotEmpty()) {
+            item(key = "official") {
+                SectionTitle(
+                    text = stringResource(MR.strings.riwaq_official),
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    details.officialLinks.forEach { (label, url) ->
+                        OutlinedButton(onClick = { onOpenUrl(url) }) { Text(text = label) }
+                    }
+                }
+            }
+        }
+        if (details.characters.isNotEmpty()) {
+            item(key = "characters") {
+                Column(modifier = Modifier.padding(top = 20.dp)) {
+                    SectionTitle(stringResource(MR.strings.riwaq_characters))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(items = details.characters, key = { it.id }) { character ->
+                            Column(modifier = Modifier.width(88.dp)) {
+                                MangaCover.Book(
+                                    data = character.image,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.small,
+                                )
+                                Text(
+                                    text = character.name,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        shelf("recommendations", details.recommendations, onClickItem) {
+            stringResource(MR.strings.riwaq_recommendations)
+        }
+        if (details.url != null) {
+            item(key = "anilist") {
+                TextButton(
+                    onClick = { onOpenUrl(details.url) },
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                ) {
+                    Text(text = stringResource(MR.strings.riwaq_view_anilist))
+                }
+            }
+        }
+    }
+}
+
+private fun AniListMediaViewModel.Entry.next(chapters: Int?): AniListMediaViewModel.Entry {
+    val next = progress + 1
+    return copy(
+        progress = next,
+        status = when {
+            chapters != null && next >= chapters -> MediaListStatus.COMPLETED
+            status == MediaListStatus.REPEATING -> status
+            else -> MediaListStatus.CURRENT
+        },
+    )
+}
+
+@Composable
+private fun Header(details: AniListMediaViewModel.Details) {
+    val item = details.item
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(250.dp)
+            .background(Color(0xFF8F1420)),
+    ) {
+        AsyncImage(
+            model = item.banner ?: item.cover,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(0f to Color(0x66000000), 1f to Color(0xF2000000))),
+        )
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(16.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            MangaCover.Book(
+                data = item.cover,
+                modifier = Modifier.width(112.dp),
+                shape = MaterialTheme.shapes.small,
+            )
+            Column {
+                Text(
+                    text = item.title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val status = when (details.status) {
+                    MediaStatus.RELEASING -> stringResource(MR.strings.riwaq_releasing)
+                    MediaStatus.FINISHED -> stringResource(MR.strings.riwaq_finished)
+                    MediaStatus.HIATUS -> stringResource(MR.strings.riwaq_hiatus)
+                    MediaStatus.CANCELLED -> stringResource(MR.strings.riwaq_cancelled)
+                    MediaStatus.NOT_YET_RELEASED -> stringResource(MR.strings.riwaq_upcoming)
+                    else -> null
+                }
+                val chapters = item.chapters?.let { stringResource(MR.strings.riwaq_chapter_count, it) }
+                Text(
+                    text = listOfNotNull(
+                        details.averageScore?.let { "$it%" },
+                        status,
+                        chapters,
+                        details.year?.toString(),
+                    ).joinToString(", "),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Description(html: String) {
+    var expanded by remember { mutableStateOf(false) }
+    val text = remember(html) { AnnotatedString.fromHtml(html) }
+    Text(
+        text = text,
+        modifier = Modifier
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.bodyLarge,
+        maxLines = if (expanded) Int.MAX_VALUE else 5,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun EntryDialog(
+    entry: AniListMediaViewModel.Entry,
+    onDismiss: () -> Unit,
+    onSave: (AniListMediaViewModel.Entry) -> Unit,
+) {
+    var status by remember { mutableStateOf(entry.status) }
+    var progress by remember { mutableStateOf(entry.progress.toString()) }
+    var score by remember { mutableFloatStateOf(entry.score / 10f) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(MR.strings.riwaq_edit_entry)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listStatuses.forEach { (value, label) ->
+                        FilterChip(
+                            selected = status == value,
+                            onClick = { status = value },
+                            label = { Text(text = stringResource(label)) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = progress,
+                    onValueChange = { value -> progress = value.filter(Char::isDigit).take(5) },
+                    label = { Text(text = stringResource(MR.strings.riwaq_chapters)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                )
+                Text(text = "${stringResource(MR.strings.score)}: ${(score * 10).roundToInt() / 10f}")
+                Slider(value = score, onValueChange = { score = it }, valueRange = 0f..10f, steps = 19)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onSave(
+                        AniListMediaViewModel.Entry(status, progress.toIntOrNull() ?: 0, (score * 10).roundToInt()),
+                    )
+                },
+            ) {
+                Text(text = stringResource(MR.strings.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(text = stringResource(MR.strings.action_cancel)) }
+        },
+    )
+}

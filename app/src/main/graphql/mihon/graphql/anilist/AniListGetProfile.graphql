@@ -1,0 +1,34 @@
+query AniListGetProfile {
+  Viewer {
+    id
+    name
+    avatar {
+      large
+    }
+    bannerImage
+    siteUrl
+    favourites {
+      manga(page: 1, perPage: 25) {
+        nodes {
+          ...HomeMangaFragment
+        }
+      }
+    }
+    statistics {
+      manga {
+        count
+        chaptersRead
+        volumesRead
+        meanScore
+        statuses {
+          status
+          count
+        }
+        genres(limit: 6, sort: [COUNT_DESC]) {
+          genre
+          count
+        }
+      }
+    }
+  }
+}

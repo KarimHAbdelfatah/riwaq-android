@@ -1,0 +1,6 @@
+fragment ListEntryFragment on MediaList {
+  id
+  status
+  progress
+  scoreRaw: score(format: POINT_100)
+}

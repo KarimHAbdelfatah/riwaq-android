@@ -1,0 +1,45 @@
+query AniListGetMedia(
+  $id: Int!,
+) {
+  Media(id: $id, type: MANGA) {
+    ...HomeMangaFragment
+    description(asHtml: false)
+    genres
+    averageScore
+    status
+    volumes
+    siteUrl
+    startDate {
+      year
+    }
+    externalLinks {
+      url
+      site
+      type
+      language
+    }
+    mediaListEntry {
+      ...ListEntryFragment
+    }
+    characters(sort: [ROLE, RELEVANCE], page: 1, perPage: 15) {
+      nodes {
+        id
+        name {
+          userPreferred
+        }
+        image {
+          large
+        }
+      }
+    }
+    recommendations(sort: [RATING_DESC], page: 1, perPage: 15) {
+      nodes {
+        mediaRecommendation {
+          ...HomeMangaFragment
+          type
+          isAdult
+        }
+      }
+    }
+  }
+}

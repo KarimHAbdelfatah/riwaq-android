@@ -6,15 +6,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,18 +36,13 @@ import androidx.navigation3.runtime.result.ResultEffect
 import coil3.compose.AsyncImage
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.manga.components.MangaCover
-import eu.kanade.tachiyomi.data.track.anilist.AnilistApi
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
-import eu.kanade.tachiyomi.util.system.openInBrowser
-import eu.kanade.tachiyomi.util.system.toast
-import kotlinx.coroutines.launch
-import mihon.core.navigation.GlobalSearchRoute
+import mihon.core.navigation.AniListDiscoverRoute
+import mihon.core.navigation.AniListListRoute
+import mihon.core.navigation.AniListMediaRoute
 import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.MangaRoute
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.PullRefresh
@@ -66,12 +60,7 @@ fun AniListHomeTab() {
     val viewModel = metroViewModel<AniListHomeViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    val onClick: (AniListHomeViewModel.Item) -> Unit = { item ->
-        scope.launch {
-            val mangaId = viewModel.findLibraryMangaId(item.id)
-            navigator.push(if (mangaId != null) MangaRoute(mangaId) else GlobalSearchRoute(item.title))
-        }
-    }
+    val onClick: (AniListItem) -> Unit = { navigator.push(AniListMediaRoute(it.id)) }
 
     Scaffold(
         topBar = { scrollBehavior ->
@@ -86,23 +75,7 @@ fun AniListHomeTab() {
                 LoadingScreen(Modifier.padding(contentPadding))
             }
             state.loggedIn == false -> {
-                EmptyScreen(
-                    stringRes = MR.strings.riwaq_home_login,
-                    modifier = Modifier.padding(contentPadding),
-                    actions = listOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.riwaq_home_login_action,
-                            icon = MaterialSymbols.Rounded.Public,
-                            onClick = {
-                                if (AnilistApi.isLoginConfigured) {
-                                    context.openInBrowser(AnilistApi.authUrl(), forceDefaultBrowser = true)
-                                } else {
-                                    context.toast(MR.strings.riwaq_home_login_unset)
-                                }
-                            },
-                        ),
-                    ),
-                )
+                AniListLogin(MR.strings.riwaq_home_login, Modifier.padding(contentPadding))
             }
             state.failed && state.isEmpty -> {
                 EmptyScreen(
@@ -124,7 +97,13 @@ fun AniListHomeTab() {
                     onRefresh = viewModel::refresh,
                     indicatorPadding = contentPadding,
                 ) {
-                    HomeContent(state = state, contentPadding = contentPadding, onClick = onClick)
+                    HomeContent(
+                        state = state,
+                        contentPadding = contentPadding,
+                        onClick = onClick,
+                        onClickList = { navigator.push(AniListListRoute) },
+                        onClickDiscover = { navigator.push(AniListDiscoverRoute) },
+                    )
                 }
             }
         }
@@ -143,7 +122,9 @@ fun AniListHomeTab() {
 private fun HomeContent(
     state: AniListHomeViewModel.State,
     contentPadding: PaddingValues,
-    onClick: (AniListHomeViewModel.Item) -> Unit,
+    onClick: (AniListItem) -> Unit,
+    onClickList: () -> Unit,
+    onClickDiscover: () -> Unit,
 ) {
     val hero = state.reading.firstOrNull { it.banner != null } ?: state.reading.firstOrNull()
 
@@ -154,64 +135,28 @@ private fun HomeContent(
         if (hero != null) {
             item(key = "hero") { Hero(item = hero, onClick = { onClick(hero) }) }
         }
+        item(key = "buttons") {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Button(onClick = onClickList, modifier = Modifier.weight(1f)) {
+                    Text(text = stringResource(MR.strings.riwaq_my_list))
+                }
+                FilledTonalButton(onClick = onClickDiscover, modifier = Modifier.weight(1f)) {
+                    Text(text = stringResource(MR.strings.riwaq_discover))
+                }
+            }
+        }
         shelf("reading", state.reading.filter { it != hero }, onClick) { stringResource(MR.strings.reading) }
         shelf("planned", state.planned, onClick) { stringResource(MR.strings.plan_to_read) }
         shelf("trending", state.trending, onClick) { stringResource(MR.strings.riwaq_home_trending) }
     }
 }
 
-private fun LazyListScope.shelf(
-    key: String,
-    items: List<AniListHomeViewModel.Item>,
-    onClick: (AniListHomeViewModel.Item) -> Unit,
-    title: @Composable () -> String,
-) {
-    if (items.isEmpty()) return
-    item(key = key) {
-        Column(modifier = Modifier.padding(top = 20.dp)) {
-            Text(
-                text = title(),
-                modifier = Modifier.padding(horizontal = 16.dp),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(items = items, key = { it.id }) { item ->
-                    Column(modifier = Modifier.width(112.dp)) {
-                        MangaCover.Book(
-                            data = item.cover,
-                            modifier = Modifier.fillMaxWidth(),
-                            contentDescription = item.title,
-                            shape = MaterialTheme.shapes.small,
-                            onClick = { onClick(item) },
-                        )
-                        Text(
-                            text = item.title,
-                            modifier = Modifier.padding(top = 6.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (item.progress != null && item.progress > 0) {
-                            Text(
-                                text = progressText(item),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun Hero(
-    item: AniListHomeViewModel.Item,
+    item: AniListItem,
     onClick: () -> Unit,
 ) {
     Box(
@@ -265,13 +210,4 @@ private fun Hero(
             }
         }
     }
-}
-
-@Composable
-private fun progressText(item: AniListHomeViewModel.Item): String {
-    return stringResource(
-        MR.strings.riwaq_home_progress,
-        item.progress ?: 0,
-        item.chapters?.toString() ?: "?",
-    )
 }
