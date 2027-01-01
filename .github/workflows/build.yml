@@ -54,11 +54,10 @@ jobs:
             openssl enc -d -aes-256-cbc -pbkdf2 -iter 1000000 -pass env:KEY_PASSWORD -in "$copy" -out "$key"
           elif [ -z "$KEY_PASSWORD" ]; then
             echo "::warning::RIWAQ_KEY_PASSWORD is not set, so the signing key has no backup."
+          elif [ "${#KEY_PASSWORD}" -lt 24 ]; then
+            # The encrypted copy is public, so a short password could be guessed
+            echo "::warning::No key backup made. RIWAQ_KEY_PASSWORD needs at least 24 characters."
           elif ! gh release view signing-key > /dev/null 2>&1; then
-            if [ "${#KEY_PASSWORD}" -lt 24 ]; then
-              echo "::error::RIWAQ_KEY_PASSWORD needs at least 24 characters."
-              exit 1
-            fi
             openssl enc -aes-256-cbc -pbkdf2 -iter 1000000 -salt -pass env:KEY_PASSWORD -in "$key" -out "$copy"
             gh release create signing-key "$copy" --prerelease --target "$GITHUB_SHA" \
               --title "Signing key backup" --notes "Encrypted. Needed to build updates, not an app."
