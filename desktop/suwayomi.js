@@ -93,7 +93,10 @@ function createClient({ url, user, pass }, fetch) {
     fetchExtensions: async () => (await ask(`mutation{fetchExtensions(input:{}){extensions{${EXTENSION}}}}`)).fetchExtensions.extensions.map(extension),
     changeExtension: async (id, action) => {
       if (!['install', 'update', 'uninstall'].includes(action)) throw new Error('Unknown action.')
-      await ask('mutation($id:String!,$patch:UpdateExtensionPatchInput!){updateExtension(input:{id:$id,patch:$patch}){extension{pkgName}}}', { id, patch: { [action]: true } })
+      const { extension } = (await ask('mutation($id:String!,$patch:UpdateExtensionPatchInput!){updateExtension(input:{id:$id,patch:$patch}){extension{isInstalled hasUpdate}}}', { id, patch: { [action]: true } })).updateExtension
+      // Suwayomi does not always report a failure. A removed one can be gone from its list.
+      const worked = action === 'uninstall' ? !extension?.isInstalled : extension?.isInstalled && !(action === 'update' && extension.hasUpdate)
+      if (!worked) throw new Error(`Suwayomi could not ${{ install: 'install', update: 'update', uninstall: 'remove' }[action]} this extension.`)
     },
 
     repos: async () => (await ask('{extensionStores{nodes{name indexUrl}}}')).extensionStores.nodes.map(repo),
