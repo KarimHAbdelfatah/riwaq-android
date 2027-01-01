@@ -950,4 +950,21 @@
     <string name="riwaq_my_videos">فيديوهاتي</string>
     <string name="riwaq_official_episodes">الحلقات الرسمية</string>
     <string name="riwaq_open_youtube">فتح في يوتيوب</string>
+    <string name="riwaq_quran">القرآن الكريم</string>
+    <string name="riwaq_quran_index">الفهرس</string>
+    <string name="riwaq_quran_colors">ألوان الصفحة</string>
+    <string name="riwaq_quran_search">اسم السورة أو كلمات من آية</string>
+    <string name="riwaq_quran_surahs">السور</string>
+    <string name="riwaq_quran_juz">الأجزاء</string>
+    <string name="riwaq_quran_bookmarks">العلامات</string>
+    <string name="riwaq_quran_no_bookmarks">لا توجد علامات بعد. اضغط على العلامة في الصفحة، أو اضغط مطولًا على آية.</string>
+    <string name="riwaq_quran_page">صفحة %1$d</string>
+    <string name="riwaq_quran_juz_number">الجزء %1$d</string>
+    <string name="riwaq_quran_verses">عدد الآيات: %1$d</string>
+    <string name="riwaq_quran_found">الآيات: %1$d</string>
+    <string name="riwaq_quran_makki">مكية</string>
+    <string name="riwaq_quran_madani">مدنية</string>
+    <string name="riwaq_quran_source">النص والخط وتنسيق الصفحات: مجمع الملك فهد لطباعة المصحف الشريف، مصحف المدينة، رواية حفص، 1441هـ. بيانات الكلمات: Quran.ws، CC BY 4.0.</string>
+    <string name="riwaq_quran_mark">إضافة علامة</string>
+    <string name="riwaq_quran_unmark">إزالة العلامة</string>
 </resources>

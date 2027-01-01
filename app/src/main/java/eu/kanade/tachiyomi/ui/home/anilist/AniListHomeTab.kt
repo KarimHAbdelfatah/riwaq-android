@@ -21,6 +21,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,8 +45,10 @@ import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.quran.QuranActivity
 import kotlinx.coroutines.delay
 import mihon.core.navigation.AniListCalendarRoute
 import mihon.core.navigation.AniListDiscoverRoute
@@ -75,6 +80,11 @@ fun AniListHomeTab() {
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(MR.strings.app_name),
+                actions = {
+                    IconButton(onClick = { context.startActivity(QuranActivity.newIntent(context)) }) {
+                        Icon(painterResource(R.drawable.ic_quran), stringResource(MR.strings.riwaq_quran))
+                    }
+                },
                 scrollBehavior = scrollBehavior,
             )
         },

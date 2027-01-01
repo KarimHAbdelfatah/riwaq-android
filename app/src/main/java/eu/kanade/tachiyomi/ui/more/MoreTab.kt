@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.result.LocalResultEventBus
@@ -21,6 +22,7 @@ import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.home.TabEvent
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
+import eu.kanade.tachiyomi.ui.quran.QuranActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +39,7 @@ import mihon.presentation.core.util.isTabletUi
 
 @Composable
 fun MoreTab() {
+    val context = LocalContext.current
     val navigator = LocalNavigator.current
     val resultEventBus = LocalResultEventBus.current
     val isTabletUi = isTabletUi()
@@ -48,6 +51,7 @@ fun MoreTab() {
         onDownloadedOnlyChange = { viewModel.downloadedOnly = it },
         incognitoMode = viewModel.incognitoMode,
         onIncognitoModeChange = { viewModel.incognitoMode = it },
+        onClickQuran = { context.startActivity(QuranActivity.newIntent(context)) },
         onClickUpdates = { resultEventBus.sendResult<TabEvent>(TabEvent.Updates) },
         onClickHistory = { resultEventBus.sendResult<TabEvent>(TabEvent.History) },
         onClickDownloadQueue = { navigator.push(DownloadQueueRoute) },

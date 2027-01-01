@@ -179,6 +179,10 @@
             android:supportsPictureInPicture="true" />
 
         <activity
+            android:name=".ui.quran.QuranActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".ui.security.UnlockActivity"
             android:exported="false"
             android:theme="@style/Theme.Tachiyomi" />

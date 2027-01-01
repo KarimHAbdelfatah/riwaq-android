@@ -1202,4 +1202,21 @@
     <string name="riwaq_my_videos">My videos</string>
     <string name="riwaq_official_episodes">Official episodes</string>
     <string name="riwaq_open_youtube">Open in YouTube</string>
+    <string name="riwaq_quran">Quran</string>
+    <string name="riwaq_quran_index">Index</string>
+    <string name="riwaq_quran_colors">Page colors</string>
+    <string name="riwaq_quran_search">Surah or words of a verse</string>
+    <string name="riwaq_quran_surahs">Surahs</string>
+    <string name="riwaq_quran_juz">Juz</string>
+    <string name="riwaq_quran_bookmarks">Bookmarks</string>
+    <string name="riwaq_quran_no_bookmarks">No bookmarks yet. Press the bookmark on a page, or hold a verse.</string>
+    <string name="riwaq_quran_page">page %1$d</string>
+    <string name="riwaq_quran_juz_number">Juz %1$d</string>
+    <string name="riwaq_quran_verses">%1$d verses</string>
+    <string name="riwaq_quran_found">Verses: %1$d</string>
+    <string name="riwaq_quran_makki">Makki</string>
+    <string name="riwaq_quran_madani">Madani</string>
+    <string name="riwaq_quran_source">Text, font and page layout: King Fahd Glorious Quran Printing Complex, Madinah Mushaf, Hafs, 1441 AH. Word data: Quran.ws, CC BY 4.0.</string>
+    <string name="riwaq_quran_mark">Bookmark</string>
+    <string name="riwaq_quran_unmark">Remove bookmark</string>
 </resources>
