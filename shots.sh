@@ -10,23 +10,19 @@ shot(){ adb exec-out screencap -p > s.png; convert s.png -resize ${2:-420} -qual
 go(){ adb shell am force-stop $P; adb shell am start -W -n $A "${@:2}"; sleep ${W:-5}; shot $1; }
 adb shell pm grant $P android.permission.ACCESS_COARSE_LOCATION; adb shell pm grant $P android.permission.ACCESS_FINE_LOCATION 2>/dev/null; adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb emu geo fix 13.405 52.52
-W=12 go empty
-go settings --es page prayer
-adb shell input tap 300 480; sleep 20; shot located
-adb shell input tap 400 640; adb shell input text Cairo; adb shell input keyevent BACK; sleep 1; adb shell input tap 950 640; sleep 8; shot city
-# the same place in every run, without depending on the location service
+W=12 go settings --es page prayer
+adb shell input tap 234 650; sleep 22; shot located
+adb shell input tap 400 807; sleep 1; adb shell input text Cairo; sleep 1; adb shell input keyevent BACK; sleep 1; adb shell input tap 915 807; sleep 12; shot city
+adb shell input tap 300 960; sleep 2; shot cairo
 adb shell am force-stop $P
-F=/data/data/$P/shared_prefs/${P}_preferences.xml; adb shell cat $F | grep -i prayer
-adb shell "grep -v 'riwaq_prayer_place' $F | sed 's#</map>#<string name=\"riwaq_prayer_place\">52.52,13.405,Berlin</string></map>#' > /data/local/tmp/p.xml; cat /data/local/tmp/p.xml > $F"
-go home; go azkar --es page azkar; go morning --es chapter morning
-adb shell input tap 500 900; sleep 2; shot counted
-go tasbih --es page tasbih; for i in 1 2 3; do adb shell input tap 540 1150; done; sleep 1; shot tasbih2
-go qibla --es page qibla; go calendar --es page calendar; go names --es page names; go zakat --es page zakat
-go home2
-adb shell dumpsys alarm | grep -A4 "app.riwaq.PRAYER" | head -12
-T=$(adb shell dumpsys alarm | grep -B3 -A6 "app.riwaq.PRAYER" | grep -oE "origWhen[ =][0-9: .-]+" | head -1); echo "WHEN $T"
-# jump to just before Dhuhr of 3 January 2027, 12:11
-adb shell cmd alarm set-time $(( $(TZ=Europe/Berlin date -d '2027-01-03 12:10:30' +%s) * 1000 )); adb shell input keyevent HOME; sleep 50; adb shell date; adb shell cmd statusbar expand-notifications; sleep 3; shot notification
-adb shell cmd statusbar collapse; adb shell dumpsys alarm | grep -A3 "app.riwaq.PRAYER" | head -6
-adb shell cmd locale set-app-locales $P --locales ar; sleep 2; go arhome; go arcal --es page calendar; go arset --es page prayer
+F=/data/data/$P/shared_prefs/${P}_preferences.xml; adb shell cat $F | grep -iE "prayer"
+adb shell "grep -v 'riwaq_prayer_place\|riwaq_prayer_method\|riwaq_azkar_rem' $F | sed 's#</map>#<string name=\"riwaq_prayer_place\">52.52,13.405,Berlin</string><boolean name=\"riwaq_azkar_reminders\" value=\"true\" /></map>#' > /data/local/tmp/p.xml; cat /data/local/tmp/p.xml > $F"
+go home
+at(){ adb shell cmd alarm set-time $(( $(TZ=Europe/Berlin date -d "$1" +%s) * 1000 )); }
+adb shell input keyevent HOME; at '2027-01-03 12:11:30'; sleep 50; adb shell date; adb shell cmd statusbar expand-notifications; sleep 3; shot prayer; adb shell cmd statusbar collapse
+at '2027-01-03 14:18:30'; sleep 50; adb shell date; adb shell cmd statusbar expand-notifications; sleep 3; shot azkar
+adb shell input tap 540 480; sleep 6; shot opened
+adb shell dumpsys alarm | grep -A3 "app.riwaq.PRAYER" | head -6
+adb reboot; sleep 20; adb wait-for-device; for i in $(seq 40); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 4; done; sleep 40
+echo AFTERBOOT; adb shell dumpsys alarm | grep -A3 "app.riwaq.PRAYER" | head -6
 adb logcat -d | grep -E "FATAL|E AndroidRuntime" -A8 | head -40
