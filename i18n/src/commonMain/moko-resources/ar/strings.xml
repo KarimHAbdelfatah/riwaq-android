@@ -864,6 +864,13 @@
     <string name="riwaq_home_login_action">تسجيل الدخول عبر AniList</string>
     <string name="riwaq_home_login_unset">تسجيل الدخول إلى AniList غير مُعدّ في هذه النسخة</string>
     <string name="riwaq_home_error">تعذّر التحميل من AniList</string>
+    <string name="riwaq_anilist_disabled">أوقف AniList وصول التطبيقات مؤقتًا. حاول لاحقًا.</string>
+    <string name="riwaq_anilist_blocked">حظر AniList هذا الاتصال. جرّب شبكة أخرى أو أوقف الـ VPN.</string>
+    <string name="riwaq_anilist_login_invalid">لم يعد تسجيل دخولك إلى AniList صالحًا. سجّل الخروج ثم الدخول من المزيد، الإعدادات، التتبع.</string>
+    <string name="riwaq_anilist_too_many">تلقّى AniList طلبات كثيرة. انتظر دقيقة ثم حاول مجددًا.</string>
+    <string name="riwaq_anilist_down">توجد مشكلة في AniList الآن. حاول لاحقًا.</string>
+    <string name="riwaq_anilist_offline">تعذّر الوصول إلى AniList. تحقق من اتصالك بالإنترنت.</string>
+    <string name="riwaq_anilist_saved">قوائمك المحفوظة من %1$s</string>
     <string name="riwaq_home_trending">الرائج على AniList</string>
     <string name="riwaq_home_progress">قرأت %1$d من %2$s</string>
     <string name="riwaq_channel_app_update">تحديثات رواق</string>

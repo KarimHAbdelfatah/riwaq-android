@@ -40,6 +40,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.anilist.AnilistFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,14 +54,11 @@ import mihon.core.navigation.AniListMediaRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.graphql.anilist.type.MediaListStatus
 import mihon.graphql.anilist.type.MediaType
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
-import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 @Inject
@@ -69,6 +67,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 class AniListListViewModel(
     private val trackerManager: TrackerManager,
     private val preferences: BasePreferences,
+    private val store: AniListStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(State())
@@ -79,7 +78,14 @@ class AniListListViewModel(
     init {
         viewModelScope.launch {
             preferences.aniListShowAnime.changes().distinctUntilChanged().collect { anime ->
+                refreshJob?.cancel()
                 _state.value = State(anime = anime)
+                store.list(trackerManager.aniList.getUsername(), anime)?.let { saved ->
+                    val lists = listStatuses(anime)
+                        .mapNotNull { (status, _) -> saved.lists[status.name]?.let { status to it } }
+                        .toMap()
+                    _state.update { it.copy(lists = lists, savedAt = saved.savedAt) }
+                }
                 refresh()
             }
         }
@@ -94,16 +100,19 @@ class AniListListViewModel(
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
+            val anime = _state.value.anime
+            val user = trackerManager.aniList.getUsername()
             val collection = try {
-                trackerManager.aniList.getList(if (_state.value.anime) MediaType.ANIME else MediaType.MANGA)
+                trackerManager.aniList.getList(if (anime) MediaType.ANIME else MediaType.MANGA)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to load AniList list" }
-                null
+                _state.update { it.copy(loading = false, failure = AnilistFailure.of(e)) }
+                return@launch
             }
             if (collection == null) {
-                _state.update { it.copy(loading = false, failed = true) }
+                _state.update { it.copy(loading = false, failure = AnilistFailure.of(null, null)) }
                 return@launch
             }
             val lists = collection.lists.orEmpty()
@@ -120,7 +129,9 @@ class AniListListViewModel(
                 }
                 .distinctBy { (_, item) -> item.id }
                 .groupBy({ it.first }, { it.second })
-            _state.update { State(anime = it.anime, loading = false, lists = lists) }
+            val now = System.currentTimeMillis()
+            _state.value = State(anime = anime, loading = false, lists = lists, savedAt = now)
+            store.saveList(anime, SavedList(user, now, lists.mapKeys { (status, _) -> status.name }))
         }
     }
 
@@ -128,7 +139,8 @@ class AniListListViewModel(
     data class State(
         val anime: Boolean = false,
         val loading: Boolean = true,
-        val failed: Boolean = false,
+        val failure: AnilistFailure? = null,
+        val savedAt: Long = 0,
         val lists: Map<MediaListStatus, List<AniListItem>>? = null,
     )
 }
@@ -189,6 +201,7 @@ fun AniListListScreen() {
             lists != null -> {
                 Column(modifier = Modifier.padding(contentPadding)) {
                     MediaToggle(anime = state.anime, onChange = viewModel::setAnime)
+                    state.failure?.let { AniListSavedNotice(it, state.savedAt, viewModel::refresh) }
                     Row(
                         modifier = Modifier
                             .horizontalScroll(rememberScrollState())
@@ -227,17 +240,7 @@ fun AniListListScreen() {
             }
             state.loading -> LoadingScreen(Modifier.padding(contentPadding))
             else -> {
-                EmptyScreen(
-                    stringRes = MR.strings.riwaq_home_error,
-                    modifier = Modifier.padding(contentPadding),
-                    actions = listOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.action_retry,
-                            icon = MaterialSymbols.Rounded.Refresh,
-                            onClick = viewModel::refresh,
-                        ),
-                    ),
-                )
+                AniListError(state.failure, onRetry = viewModel::refresh, modifier = Modifier.padding(contentPadding))
             }
         }
     }

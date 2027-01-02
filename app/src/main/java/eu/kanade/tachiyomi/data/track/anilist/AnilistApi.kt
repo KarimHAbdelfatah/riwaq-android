@@ -201,26 +201,25 @@ class AnilistApi(
             }
     }
 
-    suspend fun getHome(userId: Int, type: MediaType): AniListGetHomeQuery.Data? {
+    suspend fun getHome(userId: Int, type: MediaType): AniListGetHomeQuery.Data {
         return graphQlClient
             .query(AniListGetHomeQuery(user_id = userId, type = type))
             .execute()
-            .dataOrElse(
-                errorLog = "AniList: Failed to get home lists",
-                default = { null },
-            ) { it }
+            .orThrow()
     }
 
     suspend fun getProfile(): AniListGetProfileQuery.Viewer? {
         return graphQlClient.query(AniListGetProfileQuery())
             .execute()
-            .dataOrElse(errorLog = "AniList: Failed to get profile", default = { null }) { it.Viewer }
+            .orThrow()
+            .Viewer
     }
 
     suspend fun getList(userId: Int, type: MediaType): AniListGetListQuery.MediaListCollection? {
         return graphQlClient.query(AniListGetListQuery(user_id = userId, type = type))
             .execute()
-            .dataOrElse(errorLog = "AniList: Failed to get list", default = { null }) { it.MediaListCollection }
+            .orThrow()
+            .MediaListCollection
     }
 
     suspend fun getMedia(id: Int): AniListGetMediaQuery.Media? {

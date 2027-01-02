@@ -44,14 +44,10 @@ import eu.kanade.tachiyomi.util.system.openInBrowser
 import mihon.core.navigation.AniListListRoute
 import mihon.core.navigation.AniListMediaRoute
 import mihon.core.navigation.LocalNavigator
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
-import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 @Composable
@@ -87,18 +83,8 @@ fun AniListProfileTab() {
                     )
                 }
             }
-            state.failed && !state.loading -> {
-                EmptyScreen(
-                    stringRes = MR.strings.riwaq_home_error,
-                    modifier = Modifier.padding(contentPadding),
-                    actions = listOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.action_retry,
-                            icon = MaterialSymbols.Rounded.Refresh,
-                            onClick = viewModel::refresh,
-                        ),
-                    ),
-                )
+            state.failure != null && !state.loading -> {
+                AniListError(state.failure, onRetry = viewModel::refresh, modifier = Modifier.padding(contentPadding))
             }
             else -> LoadingScreen(Modifier.padding(contentPadding))
         }

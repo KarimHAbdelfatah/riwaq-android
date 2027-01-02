@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,13 +23,16 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -40,19 +44,25 @@ import coil3.compose.AsyncImage
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.data.track.anilist.AnilistApi
+import eu.kanade.tachiyomi.data.track.anilist.AnilistFailure
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.serialization.Serializable
 import mihon.graphql.anilist.fragment.HomeMangaFragment
 import mihon.graphql.anilist.type.MediaListStatus
 import mihon.graphql.anilist.type.MediaType
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Public
+import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
+import java.text.DateFormat
+import java.util.Date
 
 @Immutable
+@Serializable
 data class AniListItem(
     val id: Int,
     val title: String,
@@ -239,4 +249,55 @@ internal fun progressText(item: AniListItem): String {
         item.progress ?: 0,
         item.total?.toString() ?: "?",
     )
+}
+
+@Composable
+private fun failureText(failure: AnilistFailure?): String {
+    val reason = stringResource(failure?.kind?.label ?: MR.strings.riwaq_home_error)
+    return listOfNotNull(reason, failure?.detail).joinToString("\n\n")
+}
+
+/** Nothing to show, with the reason. */
+@Composable
+internal fun AniListError(failure: AnilistFailure?, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    EmptyScreen(
+        message = failureText(failure),
+        modifier = modifier,
+        actions = listOf(
+            EmptyScreenAction(
+                stringRes = MR.strings.action_retry,
+                icon = MaterialSymbols.Rounded.Refresh,
+                onClick = onRetry,
+            ),
+        ),
+    )
+}
+
+/** Above lists that were loaded earlier, when new ones can't be. */
+@Composable
+internal fun AniListSavedNotice(failure: AnilistFailure, savedAt: Long, onRetry: () -> Unit) {
+    val date = remember(savedAt) {
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(savedAt))
+    }
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(start = 16.dp, top = 12.dp, end = 16.dp),
+    ) {
+        Text(
+            text = stringResource(MR.strings.riwaq_anilist_saved, date),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            text = failureText(failure),
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) {
+            Text(text = stringResource(MR.strings.action_retry))
+        }
+    }
 }

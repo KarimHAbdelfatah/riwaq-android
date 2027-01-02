@@ -57,14 +57,10 @@ import mihon.core.navigation.AniListListRoute
 import mihon.core.navigation.AniListMediaRoute
 import mihon.core.navigation.AnimeLibraryRoute
 import mihon.core.navigation.LocalNavigator
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
-import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 @Composable
@@ -100,18 +96,8 @@ fun AniListHomeTab() {
             state.loggedIn == false -> {
                 AniListLogin(MR.strings.riwaq_home_login, Modifier.padding(contentPadding))
             }
-            state.failed && state.isEmpty -> {
-                EmptyScreen(
-                    stringRes = MR.strings.riwaq_home_error,
-                    modifier = Modifier.padding(contentPadding),
-                    actions = listOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.action_retry,
-                            icon = MaterialSymbols.Rounded.Refresh,
-                            onClick = viewModel::refresh,
-                        ),
-                    ),
-                )
+            state.failure != null && state.isEmpty -> {
+                AniListError(state.failure, onRetry = viewModel::refresh, modifier = Modifier.padding(contentPadding))
             }
             else -> {
                 PullRefresh(
@@ -123,6 +109,7 @@ fun AniListHomeTab() {
                     HomeContent(
                         onChangeAnime = viewModel::setAnime,
                         state = state,
+                        onRetry = viewModel::refresh,
                         contentPadding = contentPadding,
                         onClick = onClick,
                         onClickList = { navigator.push(AniListListRoute) },
@@ -147,6 +134,7 @@ fun AniListHomeTab() {
 @Composable
 private fun HomeContent(
     onChangeAnime: (Boolean) -> Unit,
+    onRetry: () -> Unit,
     state: AniListHomeViewModel.State,
     contentPadding: PaddingValues,
     onClick: (AniListItem) -> Unit,
@@ -163,6 +151,9 @@ private fun HomeContent(
         contentPadding = contentPadding,
     ) {
         item(key = "toggle") { MediaToggle(anime = state.anime, onChange = onChangeAnime) }
+        state.failure?.let { failure ->
+            item(key = "saved") { AniListSavedNotice(failure, state.savedAt, onRetry) }
+        }
         if (heroes.isNotEmpty()) {
             item(key = "hero") { HeroPager(heroes, onClick) }
         }

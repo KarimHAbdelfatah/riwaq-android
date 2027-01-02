@@ -10,6 +10,7 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.anilist.AnilistFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -35,6 +36,7 @@ import kotlin.time.Duration.Companion.seconds
 class AniListHomeViewModel(
     private val trackerManager: TrackerManager,
     private val preferences: BasePreferences,
+    private val store: AniListStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(State())
@@ -50,10 +52,15 @@ class AniListHomeViewModel(
                 ::Pair,
             ).distinctUntilChanged().collectLatest { (loggedIn, anime) ->
                 if (loggedIn) {
-                    _state.value = State(loggedIn = true, anime = anime)
+                    refreshJob?.cancel()
+                    _state.value = State(loggedIn = true, anime = anime, loading = true)
+                    store.home(trackerManager.aniList.getUsername(), anime)?.let { saved ->
+                        _state.update { it.with(saved) }
+                    }
                     refresh()
                 } else {
                     refreshJob?.cancel()
+                    store.clear()
                     _state.value = State(loggedIn = false, anime = anime)
                 }
             }
@@ -69,16 +76,15 @@ class AniListHomeViewModel(
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
+            val anime = _state.value.anime
+            val user = trackerManager.aniList.getUsername()
             val home = try {
-                trackerManager.aniList.getHome(if (_state.value.anime) MediaType.ANIME else MediaType.MANGA)
+                trackerManager.aniList.getHome(if (anime) MediaType.ANIME else MediaType.MANGA)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to load AniList home" }
-                null
-            }
-            if (home == null) {
-                _state.update { it.copy(loading = false, failed = true) }
+                _state.update { it.copy(loading = false, failure = AnilistFailure.of(e)) }
                 return@launch
             }
 
@@ -91,24 +97,24 @@ class AniListHomeViewModel(
                 // The same series can be in more than one custom list
                 .distinctBy { (_, item) -> item.id }
 
-            _state.update { current ->
-                current.copy(
-                    loading = false,
-                    failed = false,
-                    reading = entries
-                        .filter { (status, _) ->
-                            status == MediaListStatus.CURRENT || status == MediaListStatus.REPEATING
-                        }
-                        .map { it.second },
-                    planned = entries
-                        .filter { (status, _) -> status == MediaListStatus.PLANNING }
-                        .map { it.second }
-                        .take(MAX_PLANNED),
-                    trending = home.Page?.media.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem() },
-                    popular = home.popular?.media.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem() },
-                    topRated = home.topRated?.media.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem() },
-                )
-            }
+            val saved = SavedHome(
+                user = user,
+                savedAt = System.currentTimeMillis(),
+                reading = entries
+                    .filter { (status, _) ->
+                        status == MediaListStatus.CURRENT || status == MediaListStatus.REPEATING
+                    }
+                    .map { it.second },
+                planned = entries
+                    .filter { (status, _) -> status == MediaListStatus.PLANNING }
+                    .map { it.second }
+                    .take(MAX_PLANNED),
+                trending = home.Page?.media.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem() },
+                popular = home.popular?.media.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem() },
+                topRated = home.topRated?.media.orEmpty().mapNotNull { it?.homeMangaFragment?.toItem() },
+            )
+            _state.update { it.with(saved).copy(loading = false, failure = null) }
+            store.saveHome(anime, saved)
         }
     }
 
@@ -117,7 +123,9 @@ class AniListHomeViewModel(
         val loggedIn: Boolean? = null,
         val anime: Boolean = false,
         val loading: Boolean = false,
-        val failed: Boolean = false,
+        val failure: AnilistFailure? = null,
+        /** When the lists were last loaded */
+        val savedAt: Long = 0,
         val reading: List<AniListItem> = emptyList(),
         val planned: List<AniListItem> = emptyList(),
         val trending: List<AniListItem> = emptyList(),
@@ -125,6 +133,15 @@ class AniListHomeViewModel(
         val topRated: List<AniListItem> = emptyList(),
     ) {
         val isEmpty = reading.isEmpty() && planned.isEmpty() && trending.isEmpty()
+
+        fun with(saved: SavedHome) = copy(
+            savedAt = saved.savedAt,
+            reading = saved.reading,
+            planned = saved.planned,
+            trending = saved.trending,
+            popular = saved.popular,
+            topRated = saved.topRated,
+        )
     }
 
     private companion object {

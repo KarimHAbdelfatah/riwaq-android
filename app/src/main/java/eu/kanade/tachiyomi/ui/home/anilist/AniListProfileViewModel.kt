@@ -9,6 +9,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.anilist.AnilistFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,10 +58,11 @@ class AniListProfileViewModel(
                 throw e
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to load AniList profile" }
-                null
+                _state.update { it.copy(loading = false, failure = AnilistFailure.of(e)) }
+                return@launch
             }
             if (viewer == null) {
-                _state.update { it.copy(loading = false, failed = true) }
+                _state.update { it.copy(loading = false, failure = AnilistFailure.of(null, null)) }
                 return@launch
             }
             val manga = viewer.statistics?.manga
@@ -95,7 +97,7 @@ class AniListProfileViewModel(
                         .mapNotNull { it?.homeMangaFragment?.toItem() },
                 ),
             )
-            _state.update { it.copy(loading = false, failed = false, profile = profile) }
+            _state.update { it.copy(loading = false, failure = null, profile = profile) }
         }
     }
 
@@ -126,7 +128,7 @@ class AniListProfileViewModel(
     data class State(
         val loggedIn: Boolean? = null,
         val loading: Boolean = false,
-        val failed: Boolean = false,
+        val failure: AnilistFailure? = null,
         val profile: Profile? = null,
     )
 

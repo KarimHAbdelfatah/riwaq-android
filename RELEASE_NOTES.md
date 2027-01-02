@@ -1,3 +1,2 @@
-* Prayer times with alerts, qibla, and a Hijri calendar
-* Azkar and duas from Hisn al-Muslim, with counters and morning and evening reminders
-* Tasbih, the names of Allah, and a zakat calculator
+* Shows why AniList could not be loaded
+* Keeps your last loaded lists on screen when AniList can't be reached

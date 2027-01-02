@@ -1116,6 +1116,13 @@
     <string name="riwaq_home_login_action">Log in with AniList</string>
     <string name="riwaq_home_login_unset">AniList login is not set up in this build yet</string>
     <string name="riwaq_home_error">Could not load from AniList</string>
+    <string name="riwaq_anilist_disabled">AniList has turned off access for apps for now. Try again later.</string>
+    <string name="riwaq_anilist_blocked">AniList blocked this connection. Try another network, or turn off your VPN.</string>
+    <string name="riwaq_anilist_login_invalid">Your AniList login no longer works. Log out and in again under More, Settings, Tracking.</string>
+    <string name="riwaq_anilist_too_many">AniList has had too many requests. Wait a minute, then try again.</string>
+    <string name="riwaq_anilist_down">AniList has a problem right now. Try again later.</string>
+    <string name="riwaq_anilist_offline">AniList could not be reached. Check your internet connection.</string>
+    <string name="riwaq_anilist_saved">Showing your lists from %1$s</string>
     <string name="riwaq_home_trending">Trending on AniList</string>
     <string name="riwaq_home_progress">%1$d of %2$s read</string>
     <string name="riwaq_channel_app_update">Riwaq updates</string>
